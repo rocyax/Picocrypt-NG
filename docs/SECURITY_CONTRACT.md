@@ -1,5 +1,8 @@
 # Picocrypt NG PCV3 security contract
 
+> Fork format changes (including D1 geometry and Paranoid keys) take precedence over the upstream descriptions below. See [Picocrypt NG Paranoid](../fork/README.md).
+
+
 This maintainer document records the required PCV3 behavior and the
 evidence used to review it. New encryption targets PCV3; supported legacy v1/v2
 readers remain separate. Experimental PCV3 files have no compatibility promise.

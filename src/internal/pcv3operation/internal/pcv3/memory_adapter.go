@@ -143,12 +143,11 @@ func writeMemoryD1(ctx context.Context, request normalWriteRequest, source io.Re
 		}
 		return nil
 	}
-	secrets, err := newD1CreationSecrets(ctx, seams.entropy, observe)
+	secrets, err := newD1CreationSecrets(ctx, request.suite, seams.entropy, observe)
 	if err != nil {
 		return err
 	}
 	defer secrets.close()
-	secrets.profile = pcv3credential.D1ProfileForSuite(credentialSuite(request.suite))
 	return seams.credentials(ctx, factors, secrets, admitter, observe,
 		func(front, tail d1BootstrapCredentialAccess, outer d1OuterKeyAccess, normal normalWriteMaterial) error {
 			frontBytes, err := encodeD1Bootstrap(ctx, D1BootstrapFront, plan.outer.bodyLength, secrets.front, front, outer)

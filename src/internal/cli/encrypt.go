@@ -113,7 +113,7 @@ func init() {
 
 	// Security options
 	encryptCmd.Flags().StringVarP(&encComments, "comments", "c", "", "Comments to store in header (NOT encrypted)")
-	encryptCmd.Flags().BoolVar(&encParanoid, "paranoid", false, "Enable paranoid mode (Serpent + XChaCha20)")
+	encryptCmd.Flags().BoolVar(&encParanoid, "paranoid", false, "Enable paranoid mode (AES-256 + XChaCha20)")
 	encryptCmd.Flags().BoolVar(&encReedSolomon, "reed-solomon", false, "Enable Reed-Solomon error correction")
 	encryptCmd.Flags().BoolVar(&encDeniability, "deniability", false, "Create PCV3 D1 (optional --paranoid)")
 	encryptCmd.Flags().BoolVar(&encCompress, "compress", false, "Compress files before encryption")
@@ -415,7 +415,7 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 		}
 		fmt.Fprintf(os.Stderr, "Encrypting %s to %s\n", srcName, destName)
 		if encParanoid {
-			fmt.Fprintln(os.Stderr, "Mode: Paranoid (Serpent-CTR + XChaCha20)")
+			fmt.Fprintln(os.Stderr, "Mode: Paranoid (AES-256 + XChaCha20)")
 		}
 		if encReedSolomon {
 			fmt.Fprintln(os.Stderr, "Reed-Solomon: Enabled")

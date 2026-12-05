@@ -1,6 +1,6 @@
 [Details]
   Icon = "../images/key.png"
-  Name = "Picocrypt NG"
+  Name = "Picocrypt NG Paranoid"
   ID = "io.github.picocryptng.PicocryptNG"
   Version = "3.1"
   Build = 1
@@ -9,7 +9,7 @@
   fyneDo = true
 
 [Source]
-  Repo = "https://github.com/Picocrypt-NG/Picocrypt-NG"
+  Repo = "https://github.com/rocyax/Picocrypt-NG"
   Dir = "src"
 
 [LinuxAndBSD]

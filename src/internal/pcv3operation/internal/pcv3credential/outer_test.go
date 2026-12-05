@@ -78,7 +78,7 @@ func TestD1TranscriptConsumesFactorsOnceAndSeparatesDomains(t *testing.T) {
 					}
 				}()
 				wantNormal = d1TestInputDigest("Picocrypt-NG/PCV3/credential/normal\x00", serialized)
-				wantOuter = d1TestInputDigest("Picocrypt-NG/PCV3/D1C/credential/full\x00", serialized)
+				wantOuter = d1TestInputDigest("Picocrypt-NG-Paranoid/PCV3/D1C/credential/full\x00", serialized)
 				outer, err = NewD1CredentialInput(transcript)
 				return err
 			})
@@ -130,7 +130,7 @@ func TestD1OuterDerivationIsSequentialAndBounded(t *testing.T) {
 	for index := range volumeID {
 		volumeID[index] = byte(0x40 + index)
 	}
-	volumeKeyTransfer := bytes.Repeat([]byte{0x91}, derivedKeyBytes)
+	volumeKeyTransfer := bytes.Repeat([]byte{0x91}, 64)
 	factors := &ValidatedFactors{
 		mode:           CredentialModePasswordOnly,
 		keyfileMode:    KeyfileModeNone,
@@ -167,16 +167,16 @@ func TestD1OuterDerivationIsSequentialAndBounded(t *testing.T) {
 			t.Fatal("D1 derivation used an unexpected salt")
 		}
 		order = append(order, current)
-		returned := bytes.Repeat([]byte{byte(0xa0 + len(order))}, credentialRootBytes)
+		returned := bytes.Repeat([]byte{byte(0xa0 + len(order))}, 64)
 		returnedAliases = append(returnedAliases, returned)
 		return returned, nil
 	}
 	extract := func(root, salt []byte) ([]byte, error) {
-		if len(root) != credentialRootBytes ||
+		if len(root) != 64 ||
 			(!bytes.Equal(salt, salts.Front[:]) && !bytes.Equal(salt, salts.Tail[:])) {
 			t.Fatal("D1 outer credential extraction used the wrong root or salt")
 		}
-		returned := bytes.Repeat([]byte{byte(0x30 + len(hkdfAliases))}, derivedKeyBytes)
+		returned := bytes.Repeat([]byte{byte(0x30 + len(hkdfAliases))}, 64)
 		hkdfAliases = append(hkdfAliases, returned)
 		return returned, nil
 	}
@@ -212,7 +212,7 @@ func TestD1OuterDerivationIsSequentialAndBounded(t *testing.T) {
 						D1OuterCredentialWrapSerpent,
 						D1OuterCredentialWrapMAC,
 					} {
-						destination := make([]byte, derivedKeyBytes)
+						destination := make([]byte, d1WrapKeyBytes(label))
 						if err := keys.CopyKey(label, destination); err != nil {
 							return err
 						}
@@ -227,7 +227,7 @@ func TestD1OuterDerivationIsSequentialAndBounded(t *testing.T) {
 			}
 			return WithD1InnerCredentialOwner(
 				ctx,
-				bytes.Repeat([]byte{0xb7}, derivedKeyBytes),
+				bytes.Repeat([]byte{0xb7}, 64),
 				D1ProfileParanoid,
 				factors,
 				innerSalt,
@@ -239,7 +239,7 @@ func TestD1OuterDerivationIsSequentialAndBounded(t *testing.T) {
 						ownedAliases = append(ownedAliases, alias)
 					}
 					return owner.WithKeys(ctx, func(keys *BorrowedKeys) error {
-						copied := make([]byte, derivedKeyBytes)
+						copied := make([]byte, 64)
 						defer func() {
 							for index := range copied {
 								copied[index] = 0
@@ -265,8 +265,8 @@ func TestD1OuterDerivationIsSequentialAndBounded(t *testing.T) {
 	}
 	var wantCredentialInfos []string
 	for _, role := range []KeyRole{KeyRolePrimary, KeyRoleBackup} {
-		for _, profile := range []uint16{0x0101, 0x0102} {
-			for _, label := range []string{"outer/wrap/xchacha20", "outer/wrap/serpent", "outer/wrap/mac", "inner/wrap/xchacha20", "inner/wrap/serpent", "inner/wrap/mac"} {
+		for _, profile := range []uint16{0x0101, 0x8102} {
+			for _, label := range []string{"outer/wrap/xchacha20", "outer/wrap/aes256-derive", "outer/wrap/mac", "inner/wrap/xchacha20", "inner/wrap/aes256-derive", "inner/wrap/mac"} {
 				wantCredentialInfos = append(wantCredentialInfos, d1TestProfileScheduleInfo(label, role, profile))
 			}
 		}
@@ -305,19 +305,19 @@ func TestD1OuterDerivationIsSequentialAndBounded(t *testing.T) {
 }
 
 func TestD1OuterKeyOwnerUsesClosedScheduleAndZeroes(t *testing.T) {
-	keyAlias := bytes.Repeat([]byte{0x5c}, derivedKeyBytes)
+	keyAlias := bytes.Repeat([]byte{0x5c}, 64)
 	var infos []string
 	var providerAliases [][]byte
-	wantRootSalt := sha3.Sum256([]byte("Picocrypt-NG/PCV3/D1C/outer/root\x00\x01\x02"))
+	wantRootSalt := sha3.Sum512([]byte("Picocrypt-NG-Paranoid/PCV3/D1C/outer/root\x00\x81\x02"))
 	owner, err := newD1RootsOwnerWith(
 		keyAlias,
-		bytes.Repeat([]byte{0x6d}, derivedKeyBytes),
+		bytes.Repeat([]byte{0x6d}, 64),
 		D1ProfileParanoid,
 		func(key, salt []byte) ([]byte, error) {
 			if !bytes.Equal(key, keyAlias) || !bytes.Equal(salt, wantRootSalt[:]) {
 				t.Fatal("D1 OuterKey extraction used the wrong key or literal root domain")
 			}
-			returned := bytes.Repeat([]byte{0x31}, derivedKeyBytes)
+			returned := bytes.Repeat([]byte{0x31}, 64)
 			providerAliases = append(providerAliases, returned)
 			return returned, nil
 		},
@@ -337,10 +337,10 @@ func TestD1OuterKeyOwnerUsesClosedScheduleAndZeroes(t *testing.T) {
 		d1TestScheduleInfo("outer/replica/mac", KeyRolePrimary),
 		d1TestScheduleInfo("outer/replica/mac", KeyRoleBackup),
 		d1TestScheduleInfo("outer/payload/xchacha20", KeyRoleNotReplica),
-		d1TestScheduleInfo("outer/payload/serpent", KeyRoleNotReplica),
+		d1TestScheduleInfo("outer/payload/aes256-derive", KeyRoleNotReplica),
 		d1TestScheduleInfo("outer/payload/mac", KeyRoleNotReplica),
 		d1TestScheduleInfo("outer/payload/xnonce-prefix", KeyRoleNotReplica),
-		d1TestScheduleInfo("outer/payload/serpent-prefix", KeyRoleNotReplica),
+		d1TestScheduleInfo("outer/payload/aes256-iv-prefix", KeyRoleNotReplica),
 	}
 	if !slices.Equal(infos, wantInfos) {
 		t.Fatalf("D1 OuterKey schedule infos = %q, want %q", infos, wantInfos)
@@ -354,11 +354,11 @@ func TestD1OuterKeyOwnerUsesClosedScheduleAndZeroes(t *testing.T) {
 	var expired *BorrowedD1OuterKeys
 	err = owner.WithKeys(context.Background(), func(keys *BorrowedD1OuterKeys) error {
 		expired = keys
-		outerKey := make([]byte, derivedKeyBytes)
+		outerKey := make([]byte, 64)
 		if err := keys.CopyOuterKey(outerKey); err != nil {
 			return err
 		}
-		if !bytes.Equal(outerKey, bytes.Repeat([]byte{0x5c}, derivedKeyBytes)) {
+		if !bytes.Equal(outerKey, bytes.Repeat([]byte{0x5c}, 64)) {
 			t.Fatal("D1 OuterKey owner did not lend the transferred key")
 		}
 		for _, request := range fixedD1OuterKeyRequests() {
@@ -375,7 +375,7 @@ func TestD1OuterKeyOwnerUsesClosedScheduleAndZeroes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("borrow D1 OuterKey schedule: %v", err)
 	}
-	if err := expired.CopyKey(D1OuterPayloadMAC, KeyRoleNotReplica, make([]byte, derivedKeyBytes)); err == nil {
+	if err := expired.CopyKey(D1OuterPayloadMAC, KeyRoleNotReplica, make([]byte, 64)); err == nil {
 		t.Fatal("expired D1 OuterKey borrow remained usable")
 	}
 	owner.Close()
@@ -412,7 +412,7 @@ func TestD1OuterCancellationAndClosedOwnersFailBeforeNextDerivation(t *testing.T
 		d1OuterDerivationSeams{
 			derive: func([]byte, []byte, KDFProfile) ([]byte, error) {
 				calls++
-				returnedAlias = bytes.Repeat([]byte{0x77}, credentialRootBytes)
+				returnedAlias = bytes.Repeat([]byte{0x77}, 64)
 				cancel()
 				return returnedAlias, nil
 			},
@@ -457,7 +457,12 @@ func newD1TestInputs(t *testing.T) *CredentialInputOuter {
 		FactorPolicyPasswordOnly,
 		[]byte("TEST ONLY D1 password"),
 	)
-	transcript, err := canonicalTranscriptFromRequest(request)
+	var transcript *CanonicalTranscript
+	err := WithValidatedFactors(context.Background(), request, func(factors *ValidatedFactors) error {
+		var err error
+		transcript, err = NewCanonicalTranscript(factors)
+		return err
+	})
 	if err != nil {
 		t.Fatalf("build D1 test transcript: %v", err)
 	}
@@ -479,11 +484,11 @@ func d1TestInputDigest(domain string, transcript []byte) [64]byte {
 }
 
 func d1TestScheduleInfo(label string, role KeyRole) string {
-	return d1TestProfileScheduleInfo(label, role, 0x0102)
+	return d1TestProfileScheduleInfo(label, role, 0x8102)
 }
 
 func d1TestProfileScheduleInfo(label string, role KeyRole, profile uint16) string {
-	const domain = "Picocrypt-NG/PCV3/D1C/HKDF\x00"
+	const domain = "Picocrypt-NG-Paranoid/PCV3/D1C/HKDF\x00"
 	info := make([]byte, 0, len(domain)+9+len(label))
 	info = append(info, domain...)
 	var encoded [2]byte

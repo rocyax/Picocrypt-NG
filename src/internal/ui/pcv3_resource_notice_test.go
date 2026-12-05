@@ -31,7 +31,7 @@ func TestPCV3ResourceNoticeOffersCheckAndCopiesOnlySupportMetadata(t *testing.T)
 		}
 		copyButton.OnTapped()
 		copied := a.fyneApp.Clipboard().Content()
-		if !strings.Contains(copied, "Picocrypt NG test-version") ||
+		if !strings.Contains(copied, "Picocrypt NG Paranoid test-version") ||
 			!strings.Contains(copied, "resource-unknown") ||
 			strings.Contains(copied, "/private/") || strings.Contains(copied, sample) {
 			t.Errorf("clipboard content is missing support metadata or includes operation data: %q", copied)

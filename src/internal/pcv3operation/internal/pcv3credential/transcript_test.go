@@ -93,7 +93,7 @@ func canonicalTranscriptFromRequest(
 		request,
 		func(factors *ValidatedFactors) error {
 			var transcriptErr error
-			transcript, transcriptErr = NewCanonicalTranscript(factors)
+			transcript, transcriptErr = canonicalTranscriptForSuite(factors, SuiteStandard1)
 			return transcriptErr
 		},
 	)
@@ -171,7 +171,7 @@ func newPasswordNormalInput(t *testing.T) *CredentialInputNormal {
 		context.Background(),
 		request,
 		func(factors *ValidatedFactors) error {
-			transcript, transcriptErr := NewCanonicalTranscript(factors)
+			transcript, transcriptErr := canonicalTranscriptForSuite(factors, SuiteStandard1)
 			if transcriptErr != nil {
 				return transcriptErr
 			}
@@ -405,7 +405,7 @@ func TestCanonicalTranscriptModeMatrix(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			factors := test.factors()
 			defer closeDirectTranscriptFactors(factors)
-			transcript, err := NewCanonicalTranscript(factors)
+			transcript, err := canonicalTranscriptForSuite(factors, SuiteStandard1)
 			requireTranscriptCode(t, err, TranscriptErrorInvalidFactors)
 			if transcript != nil {
 				transcript.Close()
@@ -768,12 +768,12 @@ func TestCanonicalTranscriptUnicodeOnce(t *testing.T) {
 			request,
 			func(factors *ValidatedFactors) error {
 				factorBorrow := factors.password.Bytes()
-				first, firstErr := NewCanonicalTranscript(factors)
+				first, firstErr := canonicalTranscriptForSuite(factors, SuiteStandard1)
 				if firstErr != nil {
 					return firstErr
 				}
 				defer first.Close()
-				second, secondErr := NewCanonicalTranscript(factors)
+				second, secondErr := canonicalTranscriptForSuite(factors, SuiteStandard1)
 				if secondErr != nil {
 					return secondErr
 				}
@@ -967,7 +967,7 @@ func TestCanonicalTranscriptBounds(t *testing.T) {
 			bytes.Repeat([]byte{'a'}, (1<<20)+1),
 		)
 		defer closeDirectTranscriptFactors(factors)
-		transcript, err := NewCanonicalTranscript(factors)
+		transcript, err := canonicalTranscriptForSuite(factors, SuiteStandard1)
 		requireTranscriptCode(t, err, TranscriptErrorLength)
 		if transcript != nil {
 			transcript.Close()
@@ -1014,7 +1014,7 @@ func TestCanonicalTranscriptBounds(t *testing.T) {
 			digests...,
 		)
 		defer closeDirectTranscriptFactors(factors)
-		transcript, err := NewCanonicalTranscript(factors)
+		transcript, err := canonicalTranscriptForSuite(factors, SuiteStandard1)
 		if err != nil {
 			t.Fatalf("64 descriptors failed: %v", err)
 		}
@@ -1054,7 +1054,7 @@ func TestCanonicalTranscriptBounds(t *testing.T) {
 			digests...,
 		)
 		defer closeDirectTranscriptFactors(factors)
-		transcript, err := NewCanonicalTranscript(factors)
+		transcript, err := canonicalTranscriptForSuite(factors, SuiteStandard1)
 		requireTranscriptCode(t, err, TranscriptErrorInvalidFactors)
 		if transcript != nil {
 			transcript.Close()
@@ -1105,7 +1105,7 @@ func TestCanonicalTranscriptBounds(t *testing.T) {
 				test.digests()...,
 			)
 			defer closeDirectTranscriptFactors(factors)
-			transcript, err := NewCanonicalTranscript(factors)
+			transcript, err := canonicalTranscriptForSuite(factors, SuiteStandard1)
 			requireTranscriptCode(t, err, TranscriptErrorInvalidFactors)
 			if transcript != nil {
 				transcript.Close()
@@ -1182,7 +1182,7 @@ func TestCanonicalTranscriptZeroKDFOnReject(t *testing.T) {
 				context.Background(),
 				request,
 				func(factors *ValidatedFactors) error {
-					transcript, transcriptErr := NewCanonicalTranscript(factors)
+					transcript, transcriptErr := canonicalTranscriptForSuite(factors, SuiteStandard1)
 					if transcriptErr != nil {
 						return transcriptErr
 					}
@@ -1337,7 +1337,7 @@ func TestNormalCredentialInputLiteralKAT(t *testing.T) {
 				context.Background(),
 				request,
 				func(factors *ValidatedFactors) error {
-					transcript, transcriptErr := NewCanonicalTranscript(factors)
+					transcript, transcriptErr := canonicalTranscriptForSuite(factors, SuiteStandard1)
 					if transcriptErr != nil {
 						return transcriptErr
 					}
@@ -1558,4 +1558,47 @@ func TestNormalCredentialInputClose(t *testing.T) {
 			t.Fatalf("rejected consume callback calls = %d; want 0", calls)
 		}
 	})
+}
+
+// Fixed vectors start at the raw keyfiles, including their canonical order,
+// rather than injecting precomputed digests into the credential pipeline.
+func TestForkWideKeyfileDomains(t *testing.T) {
+	request, _, _ := newRealTranscriptRequest(CredentialModePasswordAndKeyfiles, KeyfileModeUnordered, FactorPolicyPasswordAndKeyfiles, []byte("mix"), []byte("blue"), []byte("red"))
+	err := WithValidatedFactors(context.Background(), request, func(factors *ValidatedFactors) error {
+		normalTranscript, err := canonicalTranscriptForSuite(factors, SuiteParanoid1)
+		if err != nil {
+			return err
+		}
+		defer normalTranscript.Close()
+		if got := hex.EncodeToString(normalTranscript.secret.Bytes()); got != "01030200000000036d69780002714bff1720d31ea118f0f6dd77d4cb41fdcc210a7ba9b0cd89dd2697adc019b2e1ef40b3c5c8a2b665597b66e45080f2d2ca4ed9a96de8aead8a34b60e2cf6fbe630b4f7b13d20cbd554c5cdb1b14b972e3f3dba7f25e8480fa67b13371fe533e401495f3d661fd81ae42f4d54879934b61a73231ebb0efdbe8dbd2956b9185a" {
+			t.Fatal("wide SHA3-512 factor transcript differs from the fixed vector")
+		}
+		normal, err := NewCredentialInputNormal(normalTranscript)
+		if err != nil {
+			return err
+		}
+		defer normal.Close()
+		if hex.EncodeToString(normal.secret.Bytes()) != "9fd7b0de27ec4a8ed9dab26292bd6e3febc8f26cc0a503eec5a9ea06050acc659ee728daa33bfcdd1ab6ae3f67411ceb3563eab6f5fe09147c482279e9ac89bb" {
+			t.Fatal("wrong fork normal domain")
+		}
+		outerTranscript, err := NewCanonicalTranscript(factors)
+		if err != nil {
+			return err
+		}
+		defer outerTranscript.Close()
+		outer, err := NewD1CredentialInput(outerTranscript)
+		if err != nil {
+			return err
+		}
+		defer outer.Close()
+		return outer.withInput(func(input []byte) error {
+			if hex.EncodeToString(input) != "4150f8f9500174d3c7ae257c78ca35117deac7e9ce4939cd1b5fea0aed9c4fe6af4b8199902832def36737f2e27692875a488af94b312a97381d8fa3389841b4" {
+				t.Fatal("wrong D1 credential input")
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }

@@ -92,6 +92,10 @@ type addressSpacePreflightProvider interface {
 	preflightAddressSpace(context.Context, uint64) error
 }
 
+type commitPreflightProvider interface {
+	preflightCommit(context.Context, uint64) error
+}
+
 type resourceAdmitter struct {
 	mu           sync.Mutex
 	provider     snapshotProvider
@@ -238,7 +242,31 @@ func (admitter *resourceAdmitter) admitKDF(
 	if snapshot.effectiveAvailable < required {
 		return pcv3credential.KDFAdmissionDeniedInsufficient, CauseInsufficient
 	}
+	if err := admitter.preflightCommit(ctx, snapshot, required); err != nil {
+		if ctx.Err() == nil && errors.Is(err, errWorkingMemoryInsufficient) {
+			return pcv3credential.KDFAdmissionDeniedInsufficient, CauseInsufficient
+		}
+		if ctx.Err() != nil {
+			return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
+		}
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseWindowsJobLimits
+	}
 	return pcv3credential.KDFAdmissionGranted, CauseNone
+}
+
+func (admitter *resourceAdmitter) preflightCommit(ctx context.Context, snapshot Snapshot, required uint64) error {
+	provider, ok := admitter.provider.(commitPreflightProvider)
+	if !ok {
+		return nil
+	}
+	err := provider.preflightCommit(ctx, required)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if time.Since(snapshot.observedAt) > maximumSnapshotAge {
+		return errWorkingMemoryUnknown
+	}
+	return err
 }
 
 func (admitter *resourceAdmitter) acceptFreshSnapshot(snapshot Snapshot) bool {

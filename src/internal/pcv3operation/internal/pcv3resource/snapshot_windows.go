@@ -23,7 +23,6 @@ type windowsSnapshotFacts struct {
 	observed      bool
 	status        memoryStatusEx
 	privateCommit uint64
-	outsideJob    bool
 }
 
 type memoryStatusEx struct {
@@ -57,19 +56,20 @@ func newPlatformSnapshotProvider() snapshotProvider {
 }
 
 func (windowsSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
-	return observeWindowsSnapshot(ctx, windowsProcessOutsideJob, readWindowsMemoryStatus, readWindowsPrivateCommit)
+	return observeWindowsSnapshot(ctx, windowsProcessInJob, readWindowsMemoryStatus, readWindowsPrivateCommit)
 }
 
 func observeWindowsSnapshot(
 	ctx context.Context,
-	outsideJob func() bool,
+	jobMembership func() (bool, bool),
 	memoryStatus func() (memoryStatusEx, bool),
 	privateCommit func() (uint64, bool),
 ) Snapshot {
 	if ctx == nil || ctx.Err() != nil {
 		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
 	}
-	if !outsideJob() {
+	inJob, ok := jobMembership()
+	if !ok {
 		return unavailableWindowsSnapshot(CauseWindowsJobLimits)
 	}
 
@@ -82,7 +82,7 @@ func observeWindowsSnapshot(
 		return unavailableWindowsSnapshot(CauseWindowsProcessMemory)
 	}
 	// A process can join a job while Windows is collecting the memory counters.
-	if !outsideJob() {
+	if nowInJob, ok := jobMembership(); !ok || nowInJob != inJob {
 		return unavailableWindowsSnapshot(CauseWindowsJobLimits)
 	}
 
@@ -90,7 +90,6 @@ func observeWindowsSnapshot(
 		observed:      ctx.Err() == nil,
 		status:        status,
 		privateCommit: footprint,
-		outsideJob:    true,
 	})
 }
 
@@ -110,8 +109,7 @@ func snapshotFromWindowsFacts(facts windowsSnapshotFacts) Snapshot {
 
 func normalizeWindowsSnapshotFacts(facts windowsSnapshotFacts) (uint64, uint64, bool) {
 	if !facts.observed || !validWindowsMemoryStatus(facts.status) ||
-		facts.privateCommit == 0 || facts.privateCommit > facts.status.totalCommit ||
-		!facts.outsideJob {
+		facts.privateCommit == 0 || facts.privateCommit > facts.status.totalCommit {
 		return 0, 0, false
 	}
 
@@ -163,15 +161,45 @@ func readWindowsPrivateCommit() (uint64, bool) {
 	return uint64(counters.privateUsage), true
 }
 
-// QueryInformationJobObject(NULL) observes only the immediate job, while
-// ancestor commit limits and sibling usage also constrain this process. Until
-// complete chain headroom can be proven, job membership denies admission.
-func windowsProcessOutsideJob() bool {
-	var inJob int32
+func windowsProcessInJob() (inJob, ok bool) {
+	var member int32
 	result, _, _ := isProcessInJob.Call(
 		uintptr(windows.CurrentProcess()),
 		0,
-		uintptr(unsafe.Pointer(&inJob)),
+		uintptr(unsafe.Pointer(&member)),
 	)
-	return result != 0 && inJob == 0
+	return member != 0, result != 0
+}
+
+// QueryInformationJobObject(NULL) sees only the immediate job. Ask the kernel
+// to charge prospective commit against all applicable limits, including jobs
+// whose headroom is shared with other processes. Release it without touching
+// any pages. Like the snapshot, this is a point-in-time check.
+func (windowsSnapshotProvider) preflightCommit(ctx context.Context, bytes uint64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	inJob, ok := windowsProcessInJob()
+	if !ok {
+		return errWorkingMemoryUnknown
+	}
+	if !inJob {
+		return nil
+	}
+	if bytes == 0 || uint64(uintptr(bytes)) != bytes {
+		return errWorkingMemoryUnknown
+	}
+	address, err := windows.VirtualAlloc(0, uintptr(bytes), windows.MEM_RESERVE|windows.MEM_COMMIT, windows.PAGE_NOACCESS)
+	switch err {
+	case nil:
+		if err := windows.VirtualFree(address, 0, windows.MEM_RELEASE); err != nil {
+			return errWorkingMemoryUnknown
+		}
+		return nil
+	case windows.ERROR_NOT_ENOUGH_MEMORY, windows.ERROR_COMMITMENT_LIMIT, windows.ERROR_NOT_ENOUGH_QUOTA,
+		windows.ERROR_PAGEFILE_QUOTA, windows.ERROR_PAGEFILE_QUOTA_EXCEEDED:
+		return errWorkingMemoryInsufficient
+	default:
+		return errWorkingMemoryUnknown
+	}
 }

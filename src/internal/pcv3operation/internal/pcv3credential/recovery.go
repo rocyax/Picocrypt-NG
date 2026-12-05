@@ -136,8 +136,7 @@ func (session *RecoverySession) BindCandidate(
 	transfer []byte,
 ) (*RecoveryVolumeCandidate, error) {
 	defer pcsecret.SecureZero(transfer)
-	if session == nil || session.state == nil || ctx == nil ||
-		len(transfer) != derivedKeyBytes {
+	if session == nil || session.state == nil || ctx == nil {
 		return nil, newOwnerError(OwnerErrorInvalidRequest)
 	}
 	state := session.state
@@ -147,6 +146,9 @@ func (session *RecoverySession) BindCandidate(
 		tupleIndex < 0 || tupleIndex >= len(state.readers) ||
 		len(state.candidates) >= maxRecoveryVolumeCandidates {
 		return nil, newOwnerError(OwnerErrorClosed)
+	}
+	if len(transfer) != state.readers[tupleIndex].state.metadata.Suite.RootBytes() {
+		return nil, newOwnerError(OwnerErrorInvalidRequest)
 	}
 	if ctx.Err() != nil || state.ctx.Err() != nil {
 		return nil, newOwnerError(OwnerErrorCancelled)
@@ -418,30 +420,28 @@ func withRecoveryCredentialReaders(
 				return err
 			}
 
-			transcript, err := NewCanonicalTranscript(validated)
-			if err != nil {
-				return newPipelineError(
-					PipelineErrorTranscript,
-					PipelineStageTranscript,
-					suite,
-				)
+			// Each tuple selects its own transcript width. Factor readers have already
+			// been consumed once, even when damaged replicas claim different suites.
+			inputs := make(map[Suite]*CredentialInputNormal, len(snapshots))
+			for index, tuple := range snapshots {
+				input := inputs[tuple.suite]
+				if input == nil {
+					transcript, err := canonicalTranscriptForSuite(validated, tuple.suite)
+					if err != nil {
+						return newPipelineError(PipelineErrorTranscript, PipelineStageTranscript, tuple.suite)
+					}
+					input, err = NewCredentialInputNormal(transcript)
+					if err != nil {
+						return newPipelineError(PipelineErrorTranscript, PipelineStageTranscript, tuple.suite)
+					}
+					defer input.Close()
+					inputs[tuple.suite] = input
+				}
+				if err := withRecoveryCredentialReaderFromInput(ctx, index, tuple, validated, input.secret.Bytes(), admitter, consumer, seams); err != nil {
+					return err
+				}
 			}
-			defer transcript.Close()
-
-			return withCredentialInputBorrow(
-				transcript,
-				func(input *credentialInputBorrow) error {
-					return withRecoveryCredentialReadersFromInput(
-						ctx,
-						snapshots,
-						validated,
-						input,
-						admitter,
-						consumer,
-						seams,
-					)
-				},
-			)
+			return nil
 		},
 	)
 	if factorErr == nil {
@@ -483,106 +483,94 @@ func validateRecoveryTupleFactors(
 	return nil
 }
 
-func withRecoveryCredentialReadersFromInput(
+func withRecoveryCredentialReaderFromInput(
 	ctx context.Context,
-	snapshots []recoveryCredentialTupleSnapshot,
+	index int, tuple recoveryCredentialTupleSnapshot,
 	validated *ValidatedFactors,
-	input *credentialInputBorrow,
+	normalInput []byte,
 	admitter Admitter,
 	consumer recoveryReaderConsumer,
 	seams readerCredentialSeams,
 ) error {
-	for index, tuple := range snapshots {
-		if ctx.Err() != nil {
-			return newPipelineError(
-				PipelineErrorCancelled,
-				PipelineStageKDF,
-				tuple.suite,
-			)
-		}
-		schedule, err := fullReaderSchedule(tuple.suite)
-		if err != nil {
-			return newPipelineError(
-				PipelineErrorSchedule,
-				PipelineStageSchedule,
-				tuple.suite,
-			)
-		}
-		if seams.beforeKDF != nil {
-			seams.beforeKDF()
-		}
-		if ctx.Err() != nil {
-			return newPipelineError(
-				PipelineErrorCancelled,
-				PipelineStageKDF,
-				tuple.suite,
-			)
-		}
 
-		var root *credentialRoot
-		var deriveErr error
-		if err := input.withInput(func(normalInput []byte) error {
-			root, deriveErr = runCredentialKDFBorrowed(
-				ctx,
-				normalInput,
-				tuple.argonSalt[:],
-				tuple.suite,
-				admitter,
-				seams.derive,
-			)
-			return nil
-		}); err != nil {
-			return newPipelineError(
-				PipelineErrorTranscript,
-				PipelineStageTranscript,
-				tuple.suite,
-			)
-		}
-		if deriveErr != nil {
-			return pipelineErrorFromKDF(deriveErr, tuple.suite)
-		}
-
-		metadata := OwnerMetadata{
-			Suite:          tuple.suite,
-			ExpectedPolicy: validated.expectedPolicy,
-			CredentialMode: validated.mode,
-			KeyfileMode:    validated.keyfileMode,
-			KeyfileCount:   uint16(len(validated.descriptors)), //nolint:gosec // Validated to at most maxKeyfiles.
-			ArgonSalt:      tuple.argonSalt,
-			VolumeID:       tuple.volumeID,
-		}
-		reader, err := newReaderCredentialRoot(
-			ctx,
-			root,
-			schedule,
-			metadata,
-			seams,
+	if ctx.Err() != nil {
+		return newPipelineError(
+			PipelineErrorCancelled,
+			PipelineStageKDF,
+			tuple.suite,
 		)
-		if err != nil {
-			return err
-		}
-		if ctx.Err() != nil {
-			reader.close()
-			return newPipelineError(
-				PipelineErrorCancelled,
-				PipelineStageCallback,
-				tuple.suite,
-			)
-		}
-		retain := false
-		consumeErr := func() error {
-			defer func() {
-				if !retain {
-					reader.close()
-				}
-			}()
-			var err error
-			retain, err = consumer(index, reader)
-			return err
+	}
+	schedule, err := fullReaderSchedule(tuple.suite)
+	if err != nil {
+		return newPipelineError(
+			PipelineErrorSchedule,
+			PipelineStageSchedule,
+			tuple.suite,
+		)
+	}
+	if seams.beforeKDF != nil {
+		seams.beforeKDF()
+	}
+	if ctx.Err() != nil {
+		return newPipelineError(
+			PipelineErrorCancelled,
+			PipelineStageKDF,
+			tuple.suite,
+		)
+	}
+
+	root, deriveErr := runCredentialKDFBorrowed(
+		ctx,
+		normalInput,
+		tuple.argonSalt[:],
+		tuple.suite,
+		admitter,
+		seams.derive,
+	)
+	if deriveErr != nil {
+		return pipelineErrorFromKDF(deriveErr, tuple.suite)
+	}
+
+	metadata := OwnerMetadata{
+		Suite:          tuple.suite,
+		ExpectedPolicy: validated.expectedPolicy,
+		CredentialMode: validated.mode,
+		KeyfileMode:    validated.keyfileMode,
+		KeyfileCount:   uint16(len(validated.descriptors)), //nolint:gosec // Validated to at most maxKeyfiles.
+		ArgonSalt:      tuple.argonSalt,
+		VolumeID:       tuple.volumeID,
+	}
+	reader, err := newReaderCredentialRoot(
+		ctx,
+		root,
+		schedule,
+		metadata,
+		seams,
+	)
+	if err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		reader.close()
+		return newPipelineError(
+			PipelineErrorCancelled,
+			PipelineStageCallback,
+			tuple.suite,
+		)
+	}
+	retain := false
+	consumeErr := func() error {
+		defer func() {
+			if !retain {
+				reader.close()
+			}
 		}()
-		if consumeErr != nil {
-			return consumeErr
-		}
+		var err error
+		retain, err = consumer(index, reader)
+		return err
+	}()
+	if consumeErr != nil {
+		return consumeErr
 	}
 	return nil
 }

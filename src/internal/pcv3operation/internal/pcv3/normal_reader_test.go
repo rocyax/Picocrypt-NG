@@ -86,7 +86,7 @@ type normalFixtureKeys struct {
 type normalFixtureCredentialAccess struct {
 	wrap       [2]capsuleWrapKeys
 	replicaMAC [2][32]byte
-	volumeKey  [32]byte
+	volumeKey  [64]byte
 	adopted    bool
 }
 
@@ -108,7 +108,7 @@ func (access *normalFixtureCredentialAccess) withReplicaKey(
 	callback func([]byte) error,
 ) error {
 	if !isSupportedCapsuleRole(role) || callback == nil ||
-		!bytes.Equal(volumeKey, access.volumeKey[:]) {
+		!bytes.Equal(volumeKey, access.volumeKey[:len(volumeKey)]) {
 		return errors.New("pcv3: invalid TEST ONLY replica-key request")
 	}
 	key := access.replicaMAC[role]
@@ -118,7 +118,7 @@ func (access *normalFixtureCredentialAccess) withReplicaKey(
 
 func (access *normalFixtureCredentialAccess) adoptVolumeKey(volumeKey []byte) error {
 	defer pcv3crypto.SecureZero(volumeKey)
-	if access.adopted || !bytes.Equal(volumeKey, access.volumeKey[:]) {
+	if access.adopted || !bytes.Equal(volumeKey, access.volumeKey[:len(volumeKey)]) {
 		return errors.New("pcv3: invalid TEST ONLY VolumeKey adoption")
 	}
 	access.adopted = true
@@ -141,7 +141,7 @@ type normalFixtureCredentialProvider struct {
 	access           normalFixtureCredentialAccess
 	metadataMAC      [32]byte
 	payloadXChaCha   [32]byte
-	payloadSerpent   [32]byte
+	payloadSerpent   [64]byte
 	payloadMAC       [32]byte
 	beforeCredential func()
 	credentialCalls  int
@@ -171,7 +171,7 @@ func (provider *normalFixtureCredentialProvider) withKey(
 	callback func([]byte) error,
 ) error {
 	if ctx == nil || ctx.Err() != nil || callback == nil ||
-		request.Role != pcv3credential.KeyRoleNotReplica || request.OutputBytes != 32 ||
+		request.Role != pcv3credential.KeyRoleNotReplica || request.OutputBytes != normalKeyBytes(request.Label) ||
 		!provider.access.adopted {
 		return errors.New("pcv3: invalid TEST ONLY payload-key request")
 	}
@@ -183,7 +183,9 @@ func (provider *normalFixtureCredentialProvider) withKey(
 	case pcv3credential.KeyLabelVolumePayloadXChaCha20:
 		key = provider.payloadXChaCha
 	case pcv3credential.KeyLabelVolumePayloadSerpent:
-		key = provider.payloadSerpent
+		wide := provider.payloadSerpent
+		defer pcv3crypto.SecureZero(wide[:])
+		return callback(wide[:])
 	case pcv3credential.KeyLabelVolumePayloadMAC:
 		key = provider.payloadMAC
 	default:
@@ -674,24 +676,36 @@ func newNormalFixtureCredentialProvider(
 ) *normalFixtureCredentialProvider {
 	t.Helper()
 	provider := &normalFixtureCredentialProvider{}
-	provider.access.volumeKey = decodeNormalFixtureKey(t, keys.VolumeKey, false)
+	provider.access.volumeKey = decodeNormalWideFixtureKey(t, keys.VolumeKey, false)
 	provider.access.wrap[CapsuleRolePrimary] = capsuleWrapKeys{
 		xChaCha20: decodeNormalFixtureKey(t, keys.PrimaryWrapXChaCha20, false),
-		serpent:   decodeNormalFixtureKey(t, keys.PrimaryWrapSerpent, true),
+		serpent:   decodeNormalWideFixtureKey(t, keys.PrimaryWrapSerpent, true),
 		mac:       decodeNormalFixtureKey(t, keys.PrimaryWrapMAC, false),
 	}
 	provider.access.wrap[CapsuleRoleBackup] = capsuleWrapKeys{
 		xChaCha20: decodeNormalFixtureKey(t, keys.BackupWrapXChaCha20, false),
-		serpent:   decodeNormalFixtureKey(t, keys.BackupWrapSerpent, true),
+		serpent:   decodeNormalWideFixtureKey(t, keys.BackupWrapSerpent, true),
 		mac:       decodeNormalFixtureKey(t, keys.BackupWrapMAC, false),
 	}
 	provider.access.replicaMAC[CapsuleRolePrimary] = decodeNormalFixtureKey(t, keys.PrimaryReplicaMAC, false)
 	provider.access.replicaMAC[CapsuleRoleBackup] = decodeNormalFixtureKey(t, keys.BackupReplicaMAC, false)
 	provider.metadataMAC = decodeNormalFixtureKey(t, keys.MetadataMAC, false)
 	provider.payloadXChaCha = decodeNormalFixtureKey(t, keys.PayloadXChaCha20, false)
-	provider.payloadSerpent = decodeNormalFixtureKey(t, keys.PayloadSerpent, true)
+	provider.payloadSerpent = decodeNormalWideFixtureKey(t, keys.PayloadSerpent, true)
 	provider.payloadMAC = decodeNormalFixtureKey(t, keys.PayloadMAC, false)
 	return provider
+}
+
+func decodeNormalWideFixtureKey(t *testing.T, encoded string, optional bool) [64]byte {
+	var key [64]byte
+	if optional && encoded == "" {
+		return key
+	}
+	if len(encoded) != 128 && (optional || len(encoded) != 64) {
+		t.Fatal("unexpected fixture key width")
+	}
+	copy(key[:], decodeNormalFixtureHex(t, encoded, len(encoded)/2))
+	return key
 }
 
 func decodeNormalFixtureKey(t *testing.T, encoded string, optional bool) [32]byte {

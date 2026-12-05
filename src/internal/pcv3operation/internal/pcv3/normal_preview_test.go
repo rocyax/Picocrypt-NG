@@ -211,7 +211,7 @@ func TestNormalPreviewCanonicalMetadataBounds(t *testing.T) {
 			copy(data[4:16], core[4:16])
 			rewriteCapsule(t, data, 16, func(decoded []byte) {
 				copy(decoded[:96], core)
-				if core[9] == 2 {
+				if Suite(binary.BigEndian.Uint16(core[8:10])) == SuiteParanoid {
 					decoded[99] = 2
 				}
 			})

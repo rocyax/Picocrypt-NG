@@ -5,13 +5,16 @@ TEST ONLY data. They must never be used for real encryption.
 
 `reference/generate.py` is a standalone encoder; it imports no Picocrypt NG
 implementation and reads no existing container. It independently assembles the
-unchanged Paranoid Normal volume and Standard/Paranoid D1C bootstraps/body from
-literal inputs. Each 320-byte D1C bootstrap separately wraps independent outer
+fork Paranoid Normal volume (suite `0x8002`) and Standard/Paranoid D1C bootstraps/body from
+literal inputs. Each 384-byte D1C bootstrap separately wraps independent 64-byte outer
 and inner roots; both wrapping tags authenticate the complete pair.
+The bootstrap prefix contains salt [0,16), nonce [16,40), IV [40,56), wrapped O and body length [56,128), and wrapped I [128,192). The replica tag, outer wrap tag and inner wrap tag occupy 64 bytes each. The Paranoid profile is `0x8102` and the Standard profile is `0x0101`.
+
+The Paranoid normal capsule decodes to 352 bytes. Bytes [160,224) wrap the complete volume key. Both 64-byte tags follow. The first four Reed–Solomon lanes encode 64 bytes apiece into 192, and the last lane encodes 96 into 192. The encoded capsule still occupies 960 bytes.
+
 Cryptographic implementations are argon2-cffi 25.1.0 (Argon2id), PyCryptodome
-3.23.0 (XChaCha20), system libgcrypt (Serpent CTR), Python hashlib/HMAC
-(SHA3/HKDF), and zfec 1.6.0.0 (Reed-Solomon). The generating libgcrypt version
-and generator SHA-256 are recorded in `independent/manifest.json`.
+3.23.0 (XChaCha20 and AES CTR), Python hashlib/HMAC
+(SHA3/HKDF), and zfec 1.6.0.0 (Reed-Solomon). The generator SHA-256 is recorded in `independent/manifest.json`.
 
 The original short fixture uses a password and two ordered keyfiles, one plaintext
 record, an empty authenticated comment, and no payload RS. The inner Normal
@@ -19,9 +22,8 @@ volume still includes the mandatory capsule, metadata, descriptor and trailer
 RS encodings. Both physical D1 bootstraps use distinct salts, nonces and IVs.
 `randomness.json` records named public entropy inputs for the production writer
 comparison; it is not an output from the production writer.
-Every Argon2id call uses version 19, t=8, memory=1048576 KiB, p=8, output=32,
-including Standard D1C. The Standard profile uses no Serpent; its outer IV
-field remains random.
+Every Argon2id call uses version 19, t=8, memory=1048576 KiB, p=8, output=64,
+including Standard D1C. The Standard profile uses XChaCha20 and fills its outer IV field with random bytes.
 
 The additional full D1 composition fixtures use the same public factors and
 entropy. Their plaintext recipe is `byte((index * 29 + 7) % 256)`, with a
@@ -41,8 +43,8 @@ semantic bytes padded into two `128 -> 136` codewords. Its final empty record
 encodes a 64-byte MAC padded to 128 bytes. The exact outer boundary includes
 the 16-byte outer prefix and the complete serialized inner Normal volume;
 it is distinct from the source plaintext's one-MiB boundary. Its physical
-container is 1049344 bytes: 1048576 ciphertext bytes, two 64-byte outer tags,
-and two 320-byte bootstraps. Existing independent record-only and Normal
+container is 1049472 bytes: 1048576 ciphertext bytes, two 64-byte outer tags,
+and two 384-byte bootstraps. Existing independent record-only and Normal
 corpora remain separate; these cases exercise their composition inside D1.
 
 Reproduce into a NEW directory, from this directory:
@@ -75,7 +77,7 @@ SHA-256 with the frozen independent plaintext expectations.
 The tests also verify that changed passwords and changed, removed, or reordered
 keyfiles produce no plaintext callback. Checksums freeze the independent bytes.
 These fixtures cover the credential policy and payload geometry described above.
-Existing Normal and legacy golden corpora remain separate and unchanged.
+Existing Normal and legacy golden corpora remain separate.
 
 `obsolete/d1-pre-c.pcv` preserves the previous independent experimental D1
 bytes, with their original generator hash in `obsolete/provenance.json`.

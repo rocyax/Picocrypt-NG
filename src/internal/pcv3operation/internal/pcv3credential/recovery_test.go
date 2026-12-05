@@ -27,7 +27,7 @@ func newRecoveryCredentialProbe() *recoveryCredentialProbe {
 func (probe *recoveryCredentialProbe) seams() readerCredentialSeams {
 	seams := probe.reader.seams()
 	seams.observeVolumeMaterial = seams.observeReplicaMaterial
-	seams.derive = func(input, salt []byte, _ KDFProfile) ([]byte, error) {
+	seams.derive = func(input, salt []byte, profile KDFProfile) ([]byte, error) {
 		probe.activeKDF++
 		probe.maxActiveKDF = max(probe.maxActiveKDF, probe.activeKDF)
 		defer func() { probe.activeKDF-- }()
@@ -41,7 +41,7 @@ func (probe *recoveryCredentialProbe) seams() readerCredentialSeams {
 		probe.kdfSalts = append(probe.kdfSalts, append([]byte(nil), salt...))
 		returned := bytes.Repeat(
 			[]byte{byte(0x90 + probe.reader.kdfCalls)},
-			credentialRootBytes,
+			int(profile.OutputBytes),
 		)
 		probe.reader.providerData = append(probe.reader.providerData, returned)
 		return returned, nil
@@ -56,7 +56,7 @@ func TestRecoveryCredentialSessionAnalysesBoundCandidatesBeforeSelection(t *test
 	second := recoveryCredentialTuple(t, SuiteParanoid1, factors, 0x42)
 	probe := newRecoveryCredentialProbe()
 	firstTransfer := bytes.Repeat([]byte{0x5a}, derivedKeyBytes)
-	secondTransfer := bytes.Repeat([]byte{0x5a}, derivedKeyBytes)
+	secondTransfer := bytes.Repeat([]byte{0x5a}, 64)
 	var retained *RecoverySession
 	var selected *RecoveryVolumeCandidate
 	allTuplesDerivedBeforeCallback := false
@@ -110,7 +110,7 @@ func TestRecoveryCredentialSessionAnalysesBoundCandidatesBeforeSelection(t *test
 			}
 			selected = firstCandidate
 			same, err := session.SameVolumeKey(firstCandidate, secondCandidate)
-			if err != nil || !same {
+			if err != nil || same {
 				return errors.New("constant-time candidate reconciliation failed")
 			}
 
@@ -547,10 +547,10 @@ func TestRecoveryCredentialConsumesFactorsOnceAcrossTwoTuples(t *testing.T) {
 			}
 			if len(probe.kdfInputs) != 2 ||
 				len(probe.kdfSnapshots) != 2 ||
-				!bytes.Equal(probe.kdfSnapshots[0], probe.kdfSnapshots[1]) ||
-				&probe.kdfInputs[0][0] != &probe.kdfInputs[1][0] {
+				bytes.Equal(probe.kdfSnapshots[0], probe.kdfSnapshots[1]) ||
+				&probe.kdfInputs[0][0] == &probe.kdfInputs[1][0] {
 				owner.Close()
-				t.Fatal("two candidates did not borrow the same canonical input")
+				t.Fatal("mixed-suite candidates did not receive distinct suite-specific inputs")
 			}
 			if bytes.Equal(probe.kdfSalts[0], probe.kdfSalts[1]) {
 				owner.Close()

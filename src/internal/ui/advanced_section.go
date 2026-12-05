@@ -295,7 +295,7 @@ func (a *App) buildEncryptOptionsInto(target *fyne.Container) {
 	a.paranoidCheck = ttwidget.NewCheck(tr("advanced.paranoid.label", "Paranoid mode"), func(checked bool) {
 		a.State.Paranoid = checked
 	})
-	a.paranoidCheck.SetToolTip(tr("advanced.paranoid.tooltip", "Adds Serpent encryption; uses HMAC-SHA3."))
+	a.paranoidCheck.SetToolTip(tr("advanced.paranoid.tooltip", "Encrypts with AES-256 and XChaCha20."))
 	a.paranoidCheck.SetChecked(a.State.Paranoid)
 
 	a.compressCheck = ttwidget.NewCheck(tr("advanced.compress.label", "Compress files"), func(checked bool) {

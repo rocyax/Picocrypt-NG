@@ -157,7 +157,7 @@ func (access *d1OuterOwnerAccess) withOuterKeys(
 
 type d1OuterKeys struct {
 	xChaCha20     [32]byte
-	serpent       [32]byte
+	serpent       [64]byte
 	mac           [32]byte
 	xNoncePrefix  [16]byte
 	serpentPrefix [8]byte

@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val PCV3_SAF_DIRECTORY_MIME = DocumentsContract.Document.MIME_TYPE_DIR
 internal const val PCV3_SAF_FILE_MIME = "application/octet-stream"
-internal const val PCV3_SAF_FIXED_WRITE_ERROR = "Picocrypt NG archive export failed"
+internal const val PCV3_SAF_FIXED_WRITE_ERROR = "Picocrypt NG Paranoid archive export failed"
 
 private const val PCV3_SAF_MAX_COMPONENT_BYTES = 255
 private const val PCV3_SAF_MAX_PATH_BYTES = 4_096

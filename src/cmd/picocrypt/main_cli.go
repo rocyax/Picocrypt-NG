@@ -13,7 +13,7 @@ import (
 // on headless systems without graphics hardware.
 func run(startupErr error) {
 	if !cli.ExecuteWithStartupError(version, startupErr) {
-		fmt.Fprintf(os.Stderr, "Picocrypt-NG %s (CLI-only build)\n", version)
+		fmt.Fprintf(os.Stderr, "Picocrypt NG Paranoid %s (CLI-only build)\n", version)
 		fmt.Fprintln(os.Stderr, "")
 		fmt.Fprintln(os.Stderr, "Usage: Picocrypt-NG <command> [options]")
 		fmt.Fprintln(os.Stderr, "")

@@ -21,8 +21,8 @@ func TestGeneratedKeyfileCanBeReadByOwnerWithoutReplacingExistingKey(t *testing.
 		t.Fatal(err)
 	}
 	defer secret.SecureZero(original)
-	if len(original) != 32 {
-		t.Fatalf("keyfile size = %d, want 32", len(original))
+	if len(original) != 64 {
+		t.Fatalf("keyfile size = %d, want 64", len(original))
 	}
 	processed, err := keyfile.Process([]string{target}, false, nil)
 	if err != nil {

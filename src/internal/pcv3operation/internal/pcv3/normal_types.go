@@ -305,7 +305,10 @@ func (result *normalAuthResult) withKey(
 		return errInvalidMetadataRequest
 	}
 
-	var key [32]byte
+	if request.OutputBytes != normalKeyBytes(request.Label) {
+		return errInvalidMetadataRequest
+	}
+	key := make([]byte, request.OutputBytes)
 	defer pcv3crypto.SecureZero(key[:])
 	var callbackErr error
 	err := result.owner.WithKeys(ctx, func(keys *pcv3credential.BorrowedKeys) error {

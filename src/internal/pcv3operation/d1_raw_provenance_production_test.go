@@ -21,8 +21,8 @@ import (
 func frozenD1ProvenanceFile(t *testing.T, name string) []byte {
 	t.Helper()
 	want := map[string]string{
-		"d1.pcv":            "487a18056597d97e36ebcaf70aed25ec9cdbd306803ebaf618eba186e05d00bd",
-		"d1-standard.pcv":   "22fda4fbe068d85f41d8fe22857320172c67fc5ba806823ce57bdd1072b113bf",
+		"d1.pcv":            "743712ad9e907ac673ddcb723e397135ce7ffb4f5b80e36d332c1c1789ac8f95",
+		"d1-standard.pcv":   "67f4df58b0ba8553684d58d8f860e452c5962b064ffc1304b8a4c58f6a093d21",
 		"plaintext.bin":     "42ae995f0c0b4be8883494e43a5ebb425bbd7e70407c6316a2bbc2069299c93b",
 		"password.bin":      "e56cef65373463f9559e0f852b508b4fdb6af16b8a57c73f2a20bcc6f2a5e4f3",
 		"keyfile-alpha.bin": "2300d62bf2bb24b5cfd294337ce09e851b99f1f1598c17bd3c064c221991e7e1",
@@ -51,10 +51,11 @@ func frozenD1ProvenanceFactors(t *testing.T) *FactorRequest {
 	}
 }
 
-// The independent 3115-byte vectors contain 320-byte bootstraps and one
-// 2411-byte outer ciphertext record followed by its 64-byte final tag.
-// Corrupting that tag leaves every inner byte and both bootstraps intact.
-// Promoting authenticated inner records to ordinary plaintext must fail here.
+// Each independent vector ends with a 64-byte outer final tag immediately
+// before the tail bootstrap. Corrupt only that tag, preserving the inner bytes.
+const frozenD1TailBootstrapBytes = 384
+const frozenD1OuterFinalTagBytes = 64
+
 func TestD1RawOuterSelectionNeverPromotesAuthenticatedInner(t *testing.T) {
 	for _, test := range []struct {
 		name, file string
@@ -68,7 +69,7 @@ func TestD1RawOuterSelectionNeverPromotesAuthenticatedInner(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			role := test.role
 			volume := frozenD1ProvenanceFile(t, test.file)
-			volume[2731] ^= 1
+			volume[len(volume)-frozenD1TailBootstrapBytes-frozenD1OuterFinalTagBytes] ^= 1
 			dir := t.TempDir()
 			sourcePath, target := filepath.Join(dir, "source.d1"), filepath.Join(dir, "artifact")
 			if err := os.WriteFile(sourcePath, volume, 0o600); err != nil {
@@ -146,7 +147,7 @@ func TestD1RawOuterWithoutLiveExactConsentPublishesNothing(t *testing.T) {
 	for _, scenario := range []string{"no consent", "wrong role", "expired consent", "verified force"} {
 		t.Run(scenario, func(t *testing.T) {
 			volume := frozenD1ProvenanceFile(t, "d1.pcv")
-			volume[2731] ^= 1
+			volume[len(volume)-frozenD1TailBootstrapBytes-frozenD1OuterFinalTagBytes] ^= 1
 			dir := t.TempDir()
 			sourcePath, target := filepath.Join(dir, "source.d1"), filepath.Join(dir, "artifact")
 			if err := os.WriteFile(sourcePath, volume, 0o600); err != nil {
@@ -188,7 +189,7 @@ func TestD1RawOuterWithoutLiveExactConsentPublishesNothing(t *testing.T) {
 func TestD1AuthenticatedDegradedWithoutRawSelectionRemainsPlaintext(t *testing.T) {
 	// Removing only the tail bootstrap preserves authenticated front/body/inner.
 	volume := frozenD1ProvenanceFile(t, "d1.pcv")
-	volume = volume[:2795]
+	volume = volume[:len(volume)-frozenD1TailBootstrapBytes]
 	dir := t.TempDir()
 	sourcePath, target := filepath.Join(dir, "source.d1"), filepath.Join(dir, "plaintext")
 	if err := os.WriteFile(sourcePath, volume, 0o600); err != nil {

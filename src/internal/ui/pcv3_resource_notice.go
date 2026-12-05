@@ -56,7 +56,7 @@ func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *p
 		if diagnostic == pcv3operation.DiagnosticResourceInsufficient {
 			reason = "resource-insufficient"
 		}
-		report := fmt.Sprintf("Picocrypt NG %s\nPlatform: %s/%s\nResource check: %s",
+		report := fmt.Sprintf("Picocrypt NG Paranoid %s\nPlatform: %s/%s\nResource check: %s",
 			a.Version, runtime.GOOS, runtime.GOARCH, reason)
 		if version := resourceOSVersion(); version != "" {
 			report += "\nOS release: " + version

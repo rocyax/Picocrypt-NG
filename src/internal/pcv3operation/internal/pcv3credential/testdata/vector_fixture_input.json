@@ -27,8 +27,8 @@
       "id": "combined-unordered",
       "credential_mode": 3,
       "keyfile_mode": 2,
-      "transcript_hex": "01030200000000036d697800026d6788bf3bb7ebee87c9c2503a97aacdd7912e8b4093d4c99f17843af69f2f549eb695bdf185f656ac1ee1f68647bbd6c2288ef9f8a5c5b9ef3fec6336b7e3e0",
-      "normal_input_hex": "5089ee8f6c1fcce5338e0fb2054b8ec9d461d5d5987627d866329e8bc6eb07965af1a1fdd1c3f89c92838ac6e0080629eacf5935decdaff29301678550085544"
+      "transcript_hex": "01030200000000036d69780002714bff1720d31ea118f0f6dd77d4cb41fdcc210a7ba9b0cd89dd2697adc019b2e1ef40b3c5c8a2b665597b66e45080f2d2ca4ed9a96de8aead8a34b60e2cf6fbe630b4f7b13d20cbd554c5cdb1b14b972e3f3dba7f25e8480fa67b13371fe533e401495f3d661fd81ae42f4d54879934b61a73231ebb0efdbe8dbd2956b9185a",
+      "normal_input_hex": "9fd7b0de27ec4a8ed9dab26292bd6e3febc8f26cc0a503eec5a9ea06050acc659ee728daa33bfcdd1ab6ae3f67411ceb3563eab6f5fe09147c482279e9ac89bb"
     }
   ],
   "profiles": [
@@ -123,21 +123,21 @@
     {
       "id": "paranoid-1",
       "profile_id": 2,
-      "suite_id": 2,
+      "suite_id": 32770,
       "argon2_version": 19,
       "time": 8,
       "memory_kib": 1048576,
       "parallelism": 8,
-      "output_bytes": 32,
+      "output_bytes": 64,
       "argon_salt_hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
       "credential_case_id": "combined-unordered",
       "volume_id_hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
-      "volume_key_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "volume_key_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
       "schedule": [
         {
           "id": "credential-wrap-xchacha20-primary",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 0,
           "label": "credential/wrap/xchacha20",
           "output_bytes": 32
@@ -145,7 +145,7 @@
         {
           "id": "credential-wrap-xchacha20-backup",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 1,
           "label": "credential/wrap/xchacha20",
           "output_bytes": 32
@@ -153,23 +153,23 @@
         {
           "id": "credential-wrap-serpent-primary",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 0,
-          "label": "credential/wrap/serpent",
-          "output_bytes": 32
+          "label": "credential/wrap/aes256-derive",
+          "output_bytes": 64
         },
         {
           "id": "credential-wrap-serpent-backup",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 1,
-          "label": "credential/wrap/serpent",
-          "output_bytes": 32
+          "label": "credential/wrap/aes256-derive",
+          "output_bytes": 64
         },
         {
           "id": "credential-wrap-mac-primary",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 0,
           "label": "credential/wrap/mac",
           "output_bytes": 32
@@ -177,7 +177,7 @@
         {
           "id": "credential-wrap-mac-backup",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 1,
           "label": "credential/wrap/mac",
           "output_bytes": 32
@@ -185,7 +185,7 @@
         {
           "id": "volume-replica-mac-primary",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 0,
           "label": "volume/replica/mac",
           "output_bytes": 32
@@ -193,7 +193,7 @@
         {
           "id": "volume-replica-mac-backup",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 1,
           "label": "volume/replica/mac",
           "output_bytes": 32
@@ -201,7 +201,7 @@
         {
           "id": "volume-metadata-mac",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 255,
           "label": "volume/metadata/mac",
           "output_bytes": 32
@@ -209,7 +209,7 @@
         {
           "id": "volume-payload-xchacha20",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 255,
           "label": "volume/payload/xchacha20",
           "output_bytes": 32
@@ -217,15 +217,15 @@
         {
           "id": "volume-payload-serpent",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 255,
-          "label": "volume/payload/serpent",
-          "output_bytes": 32
+          "label": "volume/payload/aes256-derive",
+          "output_bytes": 64
         },
         {
           "id": "volume-payload-mac",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 255,
           "label": "volume/payload/mac",
           "output_bytes": 32

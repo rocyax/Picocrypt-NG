@@ -3,7 +3,9 @@
 package pcv3resource
 
 import (
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -13,24 +15,22 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Exercise the real observer on the execution host. The same product process
-// must expose headroom outside jobs and refuse it when an unknown ancestor job
-// can constrain commit. The logged facts distinguish these CI environments.
-func TestWindowsNativeResourceSnapshotMatchesObservedJobBoundary(t *testing.T) {
+// Exercise the real observer on the execution host. The commit preflight for
+// job membership is exercised separately with controlled limits.
+func TestWindowsNativeResourceSnapshotMatchesObservedMemory(t *testing.T) {
 	status, statusOK := readWindowsMemoryStatus()
 	privateCommit, privateOK := readWindowsPrivateCommit()
-	outsideJob := windowsProcessOutsideJob()
 	snapshot := newPlatformSnapshotProvider().Snapshot(context.Background())
-	t.Logf("native Windows memory: statusOK=%t privateOK=%t outsideJob=%t physical=%d commit=%d virtual=%d private=%d snapshotState=%d headroom=%d reserve=%d",
-		statusOK, privateOK, outsideJob, status.availablePhysical, status.availableCommit,
+	t.Logf("native Windows memory: statusOK=%t privateOK=%t physical=%d commit=%d virtual=%d private=%d snapshotState=%d headroom=%d reserve=%d",
+		statusOK, privateOK, status.availablePhysical, status.availableCommit,
 		status.availableVirtual, privateCommit, snapshot.state, snapshot.effectiveAvailable, snapshot.codeOwnedReserve)
 	if snapshot.source != snapshotSourceWindows || snapshot.platformThreshold != 0 ||
 		snapshot.sequence == 0 || snapshot.observedAt.IsZero() {
 		t.Fatalf("native snapshot has invalid source or observation metadata: %+v", snapshot)
 	}
-	if outsideJob && statusOK && privateOK && privateCommit <= status.totalCommit {
+	if statusOK && privateOK && privateCommit <= status.totalCommit {
 		if snapshot.state != snapshotStateReady || snapshot.effectiveAvailable == 0 || snapshot.codeOwnedReserve == 0 {
-			t.Fatalf("valid native facts outside jobs must supply genuine admission headroom: %+v", snapshot)
+			t.Fatalf("valid native memory facts must supply headroom: %+v", snapshot)
 		}
 		return
 	}
@@ -39,26 +39,53 @@ func TestWindowsNativeResourceSnapshotMatchesObservedJobBoundary(t *testing.T) {
 	}
 }
 
-// A child with a roomy immediate job still has an ancestor whose constraints
-// cannot be established by QueryInformationJobObject(NULL). Exercise actual
-// job membership and the production snapshot, without allocating a KDF.
-func TestWindowsNestedJobAdmissionFailsClosed(t *testing.T) {
+// Both children have the same uncapped immediate job. The inherited commit
+// limit must still govern KDF and ZIP admission. Repeated admission under the
+// roomy limit also requires releasing the provisional commit each time.
+func TestWindowsNestedJobAdmissionChecksAncestorCommit(t *testing.T) {
 	const childFlag = "PICOCRYPT_TEST_NESTED_JOB_CHILD"
-	if os.Getenv(childFlag) == "1" {
+	if mode := os.Getenv(childFlag); mode != "" {
 		var signal [1]byte
 		if _, err := io.ReadFull(os.Stdin, signal[:]); err != nil {
 			t.Fatal(err)
 		}
-		if windowsProcessOutsideJob() {
+		if inJob, ok := windowsProcessInJob(); !ok || !inJob {
 			t.Fatal("child is not observed inside its assigned jobs")
 		}
-		snapshot := (windowsSnapshotProvider{}).Snapshot(context.Background())
-		if snapshot.state != snapshotStateUnknown || snapshot.effectiveAvailable != 0 ||
-			snapshot.unavailableCause != CauseWindowsJobLimits {
-			t.Fatalf("nested job snapshot = %+v; want unverified job limits without admission headroom", snapshot)
+		wantKDF := pcv3credential.KDFAdmissionGranted
+		wantCause := CauseNone
+		var wantWorking error
+		if mode == "limited" {
+			wantKDF = pcv3credential.KDFAdmissionDeniedInsufficient
+			wantCause = CauseInsufficient
+			wantWorking = errWorkingMemoryInsufficient
+		}
+		ctx := context.Background()
+		admitter := newAdmitter(windowsSnapshotProvider{})
+		decision, cause, err := AdmitKDFWithCause(ctx, admitter, pcv3credential.KDFProfile{MemoryKiB: 1 << 20})
+		if err != nil || decision != wantKDF || cause != wantCause {
+			t.Errorf("KDF admission = %v, %q, %v; want %v, %q, nil", decision, cause, err, wantKDF, wantCause)
+		}
+		if err := admitter.admitWorkingMemory(ctx, 1<<30); !errors.Is(err, wantWorking) {
+			t.Errorf("working memory admission = %v; want %v", err, wantWorking)
 		}
 		return
 	}
+	for _, test := range []struct {
+		name  string
+		limit uintptr
+	}{
+		{name: "roomy", limit: 1536 << 20},
+		{name: "limited", limit: 512 << 20},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			runWindowsNestedJobChild(t, childFlag+"="+test.name, test.limit)
+		})
+	}
+}
+
+func runWindowsNestedJobChild(t *testing.T, childEnv string, parentLimit uintptr) {
+	t.Helper()
 
 	parentJob, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
@@ -67,7 +94,7 @@ func TestWindowsNestedJobAdmissionFailsClosed(t *testing.T) {
 	defer windows.CloseHandle(parentJob)
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_JOB_MEMORY
-	limits.JobMemoryLimit = 512 << 20
+	limits.JobMemoryLimit = parentLimit
 	if _, err := windows.SetInformationJobObject(parentJob, windows.JobObjectExtendedLimitInformation,
 		uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
 		t.Fatalf("set ancestor commit limit: %v", err)
@@ -77,8 +104,8 @@ func TestWindowsNestedJobAdmissionFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.CloseHandle(childJob)
-	command := exec.Command(os.Args[0], "-test.run=^TestWindowsNestedJobAdmissionFailsClosed$", "-test.timeout=30s")
-	command.Env = append(os.Environ(), childFlag+"=1")
+	command := exec.Command(os.Args[0], "-test.run=^TestWindowsNestedJobAdmissionChecksAncestorCommit$", "-test.timeout=30s")
+	command.Env = append(os.Environ(), childEnv)
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	input, err := command.StdinPipe()

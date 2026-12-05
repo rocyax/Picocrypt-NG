@@ -90,11 +90,11 @@ func isExitCodeError(err error) bool {
 var rootCmd = &cobra.Command{
 	Use:   "Picocrypt-NG",
 	Short: "Secure file encryption tool",
-	Long: `Picocrypt-NG is a secure file encryption tool that uses:
+	Long: `Picocrypt NG Paranoid encrypts files using:
   - Argon2id for password-based key derivation (memory-hard, GPU-resistant)
-  - XChaCha20 for symmetric encryption (256-bit security, extended nonce)
+  - XChaCha20 for symmetric encryption
   - BLAKE2b-512 for message authentication (or HMAC-SHA3 in paranoid mode)
-  - Optional Serpent-CTR as second cipher layer (paranoid mode)
+  - AES-256 + XChaCha20 in Paranoid mode
   - Reed-Solomon error correction for data recovery`,
 	Version: Version,
 }
@@ -312,6 +312,7 @@ func isKnownRootCommand(token string) bool {
 }
 
 func init() {
+	rootCmd.SetVersionTemplate("Picocrypt NG Paranoid version {{.Version}}\n")
 	// Disable default completion command
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 

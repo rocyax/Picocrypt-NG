@@ -249,7 +249,8 @@ func (e *FactorError) Error() string {
 // FactorDescriptor is a validated keyfile digest record. Its digest is private
 // to this package and is valid only during the validation callback.
 type FactorDescriptor struct {
-	digest *pcsecret.Secret
+	wideDigest *pcsecret.Secret
+	digest     *pcsecret.Secret
 }
 
 func (FactorDescriptor) String() string {
@@ -281,7 +282,7 @@ type factorHooks struct {
 	observeScratch          func([]byte)
 	observeProcessedChunk   func(int, []byte, []byte)
 	observeDescriptorDigest func(int, []byte)
-	observeSortedCopy       func([][32]byte)
+	observeSortedCopy       func([][wideKeyBytes]byte)
 }
 
 type ownedFactors struct {
@@ -290,7 +291,7 @@ type ownedFactors struct {
 	password                *pcsecret.Secret
 	readers                 []*KeyfileReader
 	descriptors             []FactorDescriptor
-	sortedCopy              [][32]byte
+	sortedCopy              [][wideKeyBytes]byte
 	closed                  bool
 }
 
@@ -361,15 +362,15 @@ func withValidatedFactors(
 			if digestErr != nil {
 				return digestErr
 			}
-			owned.descriptors[i].digest = digest
+			owned.descriptors[i] = digest
 			if hooks != nil && hooks.observeDescriptorDigest != nil {
-				hooks.observeDescriptorDigest(i, digest.Bytes())
+				hooks.observeDescriptorDigest(i, digest.digest.Bytes())
 			}
 		}
 
-		owned.sortedCopy = make([][32]byte, len(owned.descriptors))
+		owned.sortedCopy = make([][wideKeyBytes]byte, len(owned.descriptors))
 		for i := range owned.descriptors {
-			copy(owned.sortedCopy[i][:], owned.descriptors[i].digest.Bytes())
+			copy(owned.sortedCopy[i][:], owned.descriptors[i].wideDigest.Bytes())
 		}
 		if hooks != nil && hooks.observeSortedCopy != nil {
 			hooks.observeSortedCopy(owned.sortedCopy)
@@ -575,15 +576,21 @@ func digestKeyfile(
 	scratch []byte,
 	hooks *factorHooks,
 	requireNonempty bool,
-) (*pcsecret.Secret, error) {
+) (FactorDescriptor, error) {
+	// Recovery may receive mixed-suite tuples. Both digests cover the raw
+	// bytes in this single pass over a possibly non-seekable reader.
+	wide := sha3.New512()
+	defer wide.Reset()
+	_, _ = wide.Write([]byte(forkDomain + "keyfile\x00"))
 	hasher := sha3.New256()
+	defer hasher.Reset()
 	_, _ = hasher.Write([]byte(keyfileDomain))
 
 	emptyReads := 0
 	readAny := false
 	for {
 		if ctx.Err() != nil {
-			return nil, newFactorError(FactorErrorCancelled, index, 0)
+			return FactorDescriptor{}, newFactorError(FactorErrorCancelled, index, 0)
 		}
 
 		n, readErr, panicked := safeRead(reader, scratch)
@@ -591,6 +598,7 @@ func digestKeyfile(
 		if validCount && n > 0 {
 			readAny = true
 			_, _ = hasher.Write(scratch[:n])
+			_, _ = wide.Write(scratch[:n])
 			if hooks != nil && hooks.observeProcessedChunk != nil {
 				processedDigest := hasher.Sum(nil)
 				func() {
@@ -603,10 +611,10 @@ func digestKeyfile(
 		pcsecret.SecureZero(scratch)
 
 		if panicked {
-			return nil, newFactorError(FactorErrorRead, index, 0)
+			return FactorDescriptor{}, newFactorError(FactorErrorRead, index, 0)
 		}
 		if !validCount {
-			return nil, newFactorError(
+			return FactorDescriptor{}, newFactorError(
 				FactorErrorReaderContract,
 				index,
 				uint64(max(n, 0)),
@@ -615,19 +623,19 @@ func digestKeyfile(
 		if n == 0 && readErr == nil {
 			emptyReads++
 			if emptyReads > maxConsecutiveEmptyReads {
-				return nil, newFactorError(FactorErrorNoProgress, index, uint64(emptyReads))
+				return FactorDescriptor{}, newFactorError(FactorErrorNoProgress, index, uint64(emptyReads))
 			}
 		}
 
 		if readErr != nil {
 			if !errors.Is(readErr, io.EOF) {
-				return nil, newFactorError(FactorErrorRead, index, uint64(max(n, 0)))
+				return FactorDescriptor{}, newFactorError(FactorErrorRead, index, uint64(max(n, 0)))
 			}
 			if requireNonempty && !readAny {
-				return nil, newFactorError(FactorErrorEmptyKeyfile, index, 0)
+				return FactorDescriptor{}, newFactorError(FactorErrorEmptyKeyfile, index, 0)
 			}
 			sum := hasher.Sum(nil)
-			return pcsecret.SecretFrom(sum), nil
+			return FactorDescriptor{digest: pcsecret.SecretFrom(sum), wideDigest: pcsecret.SecretFrom(wide.Sum(nil))}, nil
 		}
 	}
 }
@@ -666,6 +674,10 @@ func (owned *ownedFactors) close() error {
 		owned.password = nil
 	}
 	for i := range owned.descriptors {
+		if owned.descriptors[i].wideDigest != nil {
+			owned.descriptors[i].wideDigest.Close()
+			owned.descriptors[i].wideDigest = nil
+		}
 		if owned.descriptors[i].digest != nil {
 			owned.descriptors[i].digest.Close()
 			owned.descriptors[i].digest = nil

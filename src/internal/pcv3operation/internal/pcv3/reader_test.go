@@ -3,6 +3,7 @@ package pcv3
 import (
 	pcencoding "Picocrypt-NG/internal/encoding"
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -495,7 +496,7 @@ func TestInspectDiscardsPartialRS(t *testing.T) {
 	corruptFirstLaneParity(corruptedCapsule)
 	decoded, err := decodeCapsule(codecs, corruptedCapsule)
 	assertStructuralFailure(t, err, StageCapsuleRS)
-	if decoded != [decodedCapsuleLength]byte{} {
+	if decoded != [paranoidCapsuleLength]byte{} {
 		t.Fatal("decodeCapsule() retained partial decoded bytes after an RS error")
 	}
 	if !allZero(corruptedCapsule) {
@@ -686,7 +687,12 @@ func rewriteCapsule(t *testing.T, fixture []byte, offset int, mutate func([]byte
 	}
 	mutate(decoded)
 	for lane := range 5 {
-		encoded, err := pcencoding.Encode(codecs.RS64, decoded[lane*64:(lane+1)*64])
+		codec := codecs.RS64
+		if lane == 4 && Suite(binary.BigEndian.Uint16(decoded[8:10])) == SuiteParanoid {
+			codec, _ = paranoidCapsuleLastLane()
+			decoded = append(decoded, make([]byte, 32)...)
+		}
+		encoded, err := pcencoding.Encode(codec, decoded[lane*64:lane*64+codec.Required()])
 		if err != nil {
 			t.Fatalf("encode capsule lane %d: %v", lane, err)
 		}

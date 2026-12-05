@@ -6,10 +6,11 @@ import (
 )
 
 const (
-	decodedCapsuleLength = 320
-	maximumCommentLength = 99_999
-	recordPlaintextMax   = 1_048_576
-	maximumRecordCount   = uint64(1) << 48
+	decodedCapsuleLength  = 320 // Standard
+	paranoidCapsuleLength = 352
+	maximumCommentLength  = 99_999
+	recordPlaintextMax    = 1_048_576
+	maximumRecordCount    = uint64(1) << 48
 )
 
 // CapsuleRole identifies the physical normal-PCV capsule slot.
@@ -88,7 +89,7 @@ type Candidate struct {
 	argonSalt        [16]byte
 	wrapNonce        [24]byte
 	wrapSerpentIV    [16]byte
-	wrappedVolumeKey [32]byte
+	wrappedVolumeKey [64]byte
 	replicaTag       [64]byte
 	wrapTag          [64]byte
 }
@@ -183,7 +184,7 @@ func validateDecodedCapsule(decoded []byte, expectedRole CapsuleRole, derivedRoo
 	if !isSupportedCapsuleRole(expectedRole) {
 		return Candidate{}, ErrInvalidFailureMapping
 	}
-	if len(decoded) != decodedCapsuleLength {
+	if len(decoded) < 10 || len(decoded) != capsuleLengthForSuite(Suite(binary.BigEndian.Uint16(decoded[8:10]))) {
 		return Candidate{}, NewInvalidStructureError(StageCapsuleStructure)
 	}
 
@@ -199,6 +200,20 @@ func validateDecodedCapsule(decoded []byte, expectedRole CapsuleRole, derivedRoo
 		return Candidate{}, NewInvalidStructureError(StageCapsuleStructure)
 	}
 	return candidate, nil
+}
+
+func capsuleLengthForSuite(suite Suite) int {
+	if suite == SuiteParanoid {
+		return paranoidCapsuleLength
+	}
+	return decodedCapsuleLength
+}
+
+func volumeKeyBytes(suite Suite) int {
+	if suite == SuiteParanoid {
+		return 64
+	}
+	return 32
 }
 
 func decodeCandidate(decoded []byte) Candidate {
@@ -228,9 +243,10 @@ func decodeCandidate(decoded []byte) Candidate {
 	copy(candidate.argonSalt[:], decoded[104:120])
 	copy(candidate.wrapNonce[:], decoded[120:144])
 	copy(candidate.wrapSerpentIV[:], decoded[144:160])
-	copy(candidate.wrappedVolumeKey[:], decoded[160:192])
-	copy(candidate.replicaTag[:], decoded[192:256])
-	copy(candidate.wrapTag[:], decoded[256:320])
+	end := 160 + volumeKeyBytes(candidate.core.suite)
+	copy(candidate.wrappedVolumeKey[:], decoded[160:end])
+	copy(candidate.replicaTag[:], decoded[end:end+64])
+	copy(candidate.wrapTag[:], decoded[end+64:end+128])
 	return candidate
 }
 

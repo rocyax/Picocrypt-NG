@@ -5,8 +5,8 @@ version_schema: none
 release: "1"
 section: utils
 maintainer: Picocrypt-NG
-description: Picocrypt NG graphical application for local file encryption
-homepage: https://github.com/Picocrypt-NG/Picocrypt-NG
+description: Picocrypt NG Paranoid graphical application for local file encryption
+homepage: https://github.com/rocyax/Picocrypt-NG
 license: GPL-3.0-only
 archlinux:
   packager: Picocrypt-NG

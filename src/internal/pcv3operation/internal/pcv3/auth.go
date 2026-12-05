@@ -27,7 +27,7 @@ type credentialTuple struct {
 
 type capsuleWrapKeys struct {
 	xChaCha20 [32]byte
-	serpent   [32]byte
+	serpent   [64]byte
 	mac       [32]byte
 }
 
@@ -77,7 +77,7 @@ func defaultCapsuleAuthSeams() capsuleAuthSeams {
 type authenticatedCandidate struct {
 	candidate Candidate
 	geometry  Geometry
-	volumeKey [32]byte
+	volumeKey [64]byte
 }
 
 func (candidate *authenticatedCandidate) close() {
@@ -212,7 +212,7 @@ func authenticateCapsulesWithProviderMode(
 			}
 
 			selected := authenticated[0]
-			if err := access.adoptVolumeKey(selected.volumeKey[:]); err != nil {
+			if err := access.adoptVolumeKey(selected.volumeKey[:volumeKeyBytes(selected.candidate.core.suite)]); err != nil {
 				return &capsuleAuthError{stage: StageUnwrap}
 			}
 			outcome := OutcomeSuccess
@@ -367,15 +367,15 @@ func authenticateCandidate(
 			switch candidate.core.suite {
 			case SuiteStandard:
 				return seams.unwrapStandard(
-					verified.volumeKey[:],
-					candidate.wrappedVolumeKey[:],
+					verified.volumeKey[:volumeKeyBytes(candidate.core.suite)],
+					candidate.wrappedVolumeKey[:volumeKeyBytes(candidate.core.suite)],
 					keys.xChaCha20[:],
 					candidate.wrapNonce[:],
 				)
 			case SuiteParanoid:
 				return seams.unwrapParanoid(
-					verified.volumeKey[:],
-					candidate.wrappedVolumeKey[:],
+					verified.volumeKey[:volumeKeyBytes(candidate.core.suite)],
+					candidate.wrappedVolumeKey[:volumeKeyBytes(candidate.core.suite)],
 					keys.xChaCha20[:],
 					candidate.wrapNonce[:],
 					keys.serpent[:],
@@ -405,7 +405,7 @@ func authenticateCandidate(
 	replicaVerified := false
 	err = access.withReplicaKey(
 		candidate.Role(),
-		verified.volumeKey[:],
+		verified.volumeKey[:volumeKeyBytes(candidate.core.suite)],
 		func(key []byte) error {
 			message := replicaAuthMessage(candidate)
 			valid, err := verifySuiteMAC(
@@ -542,8 +542,8 @@ func logicalCoreBytes(core logicalCore) [96]byte {
 	return encoded
 }
 
-func capsulePrefixBytes(candidate Candidate) [96]byte {
-	var encoded [96]byte
+func capsulePrefixBytes(candidate Candidate) []byte {
+	encoded := make([]byte, 64+volumeKeyBytes(candidate.core.suite))
 	encoded[0] = byte(candidate.role)
 	encoded[1] = byte(candidate.credentialMode)
 	encoded[2] = byte(candidate.keyfileMode)
@@ -553,7 +553,7 @@ func capsulePrefixBytes(candidate Candidate) [96]byte {
 	copy(encoded[8:24], candidate.argonSalt[:])
 	copy(encoded[24:48], candidate.wrapNonce[:])
 	copy(encoded[48:64], candidate.wrapSerpentIV[:])
-	copy(encoded[64:96], candidate.wrappedVolumeKey[:])
+	copy(encoded[64:], candidate.wrappedVolumeKey[:volumeKeyBytes(candidate.core.suite)])
 	return encoded
 }
 
@@ -822,7 +822,7 @@ func (access *readerCredentialAccess) withWrapKeys(
 				if err := borrowed.CopyKey(pcv3credential.KeyRequest{
 					Label:       pcv3credential.KeyLabelCredentialWrapSerpent,
 					Role:        credentialRole,
-					OutputBytes: 32,
+					OutputBytes: 64,
 				}, keys.serpent[:]); err != nil {
 					return err
 				}

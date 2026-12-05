@@ -7,21 +7,27 @@ import (
 	"encoding/binary"
 )
 
-const d1InnerRootDomain = "Picocrypt-NG/PCV3/D1C/inner/root\x00"
+const d1InnerRootDomain = forkDomain + "D1C/inner/root\x00"
 
 // d1InnerCredentialRoot gives an independently random I its own meaning before
 // the unchanged inner credential schedule. The caller retains I; the returned
 // credential root is uniquely owned and consumed by the normal key lifecycle.
 func d1InnerCredentialRoot(inner []byte, profile D1Profile, extract hkdfExtractor) (*credentialRoot, error) {
-	if len(inner) != derivedKeyBytes || profile.Suite() == 0 || extract == nil {
+	if len(inner) != wideKeyBytes || profile.Suite() == 0 || extract == nil {
 		return nil, newOwnerError(OwnerErrorInvalidRequest)
 	}
 	contextBytes := binary.BigEndian.AppendUint16([]byte(d1InnerRootDomain), uint16(profile))
-	salt := sha3.Sum256(contextBytes)
+	salt := sha3.Sum512(contextBytes)
 	returned, err := extract(inner, salt[:])
-	owned, err := ownProviderResult(returned, err, profile.Suite(), -1, ScheduleErrorExtract)
+	owned, err := ownProviderResultSized(returned, err, wideKeyBytes, profile.Suite(), -1, ScheduleErrorExtract)
 	if err != nil {
 		return nil, err
+	}
+	// D1 Standard consumes all 64 bytes of I during Extract, then takes the
+	// 32-byte credential root required by the Standard inner schedule.
+	if profile == D1ProfileStandard {
+		defer owned.Close()
+		return &credentialRoot{secret: pcsecret.SecretFrom(append([]byte(nil), owned.Bytes()[:derivedKeyBytes]...))}, nil
 	}
 	return &credentialRoot{secret: owned}, nil
 }
@@ -40,7 +46,7 @@ func WithD1InnerCredentialOwner(
 ) error {
 	defer pcsecret.SecureZero(innerTransfer)
 	defer pcsecret.SecureZero(volumeTransfer)
-	if ctx == nil || factors == nil || callback == nil || len(volumeTransfer) != derivedKeyBytes || ctx.Err() != nil {
+	if ctx == nil || factors == nil || callback == nil || len(volumeTransfer) != profile.Suite().RootBytes() || ctx.Err() != nil {
 		return newOwnerError(OwnerErrorInvalidRequest)
 	}
 	root, err := d1InnerCredentialRoot(innerTransfer, profile, defaultHKDFExtract)

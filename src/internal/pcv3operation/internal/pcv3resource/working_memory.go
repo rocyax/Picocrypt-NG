@@ -72,5 +72,5 @@ func (admitter *resourceAdmitter) admitWorkingMemory(ctx context.Context, bytes 
 	if snapshot.effectiveAvailable < required {
 		return errWorkingMemoryInsufficient
 	}
-	return nil
+	return admitter.preflightCommit(ctx, snapshot, required)
 }

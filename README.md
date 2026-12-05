@@ -1,3 +1,11 @@
+# Picocrypt NG Paranoid
+
+Independent fork of Picocrypt NG. Enable **Paranoid mode** to create a volume with a 64-byte random volume key, AES-256 and XChaCha20. See the [fork format, Windows build and upstream update guide](fork/README.md). This suite is experimental. Keep the matching decryptor and a backup.
+
+The badges, downloads, signatures, screenshots and hosted browser below belong to the upstream project. They do not distribute this fork. Local fork binaries are produced by `fork/build-windows.ps1`.
+
+## Upstream project information
+
 <a href="https://github.com/Picocrypt-NG/Picocrypt-NG/actions/workflows/build-windows.yml"><img src="https://github.com/Picocrypt-NG/Picocrypt-NG/actions/workflows/build-windows.yml/badge.svg"></a>
 <a href="https://github.com/Picocrypt-NG/Picocrypt-NG/actions/workflows/build-windows-legacy.yml"><img src="https://github.com/Picocrypt-NG/Picocrypt-NG/actions/workflows/build-windows-legacy.yml/badge.svg"></a>
 <a href="https://github.com/Picocrypt-NG/Picocrypt-NG/actions/workflows/build-macos.yml"><img src="https://github.com/Picocrypt-NG/Picocrypt-NG/actions/workflows/build-macos.yml/badge.svg"></a>
@@ -129,8 +137,8 @@ Available options depend on the interface:
 <ul>
 	<li><strong>Password generator</strong>: Generate passwords with a chosen length and character set using cryptographically secure randomness.</li>
 	<li><strong>Comments</strong>: Normal PCV3 and legacy comments are plaintext metadata; never put secrets in them. Normal PCV3 and legacy comment previews are marked unverified. Legacy v1 comments cannot be authenticated. A confirmed comment comes from the authenticated reader result. D1 encrypts its metadata, including comments, and has no pre-decryption comment preview. The desktop and native Android apps disable comment entry for D1.</li>
-	<li><strong>Keyfiles</strong>: Native desktop, CLI and Android encryption uses PCV3 by default, with a password, keyfiles, or both. Normal PCV3 and D1 apply the selected factors together. Use non-empty, secret, unpredictable keyfiles and keep them available for decryption. Supported legacy v1/v2 volumes remain readable; see <a href="Internals.md#keyfile-design">format-specific keyfile details</a>.</li>
-	<li><strong>Paranoid mode</strong>: Add a Serpent-CTR layer plus HMAC-SHA3 authentication. This also increases the Argon2id work factor for Normal PCV3 and legacy volumes. D1 uses its fixed 1 GiB, eight-pass, eight-lane profile with either cipher suite. Paranoid mode adds processing cost and still requires strong credentials and a trusted endpoint.</li>
+	<li><strong>Keyfiles</strong>: Native desktop, CLI and Android encryption uses PCV3 by default, with a password, keyfiles, or both. Normal PCV3 and D1 apply the selected factors together. The desktop app generates keyfiles containing 64 cryptographically random bytes. Use non-empty, secret, unpredictable keyfiles and keep them available for decryption. Supported legacy v1/v2 volumes remain readable; see <a href="Internals.md#keyfile-design">format-specific keyfile details</a>.</li>
+	<li><strong>Paranoid mode</strong>: In this fork, add AES-256-CTR to XChaCha20, with HMAC-SHA3 authentication. This also increases the Argon2id work factor for Normal PCV3 and legacy volumes. D1 uses its fixed 1 GiB, eight-pass, eight-lane profile with either cipher suite. Paranoid mode adds processing cost and still requires strong credentials and a trusted endpoint.</li>
 	<li><strong>Reed-Solomon</strong>: Reed-Solomon adds error-correction redundancy so Picocrypt NG can detect and repair limited corruption. It cannot prevent corruption and cannot recover data after corruption exceeds the redundancy budget.</li>
 	<li><strong>Recovery and Force</strong>: Ordinary PCV3 decryption publishes plaintext only after authentication. Native PCV3 recovery stores partial or unverified results as separate forensic artifacts with range and final-record verification details. It keeps the source and does not automatically extract these artifacts. Unverified recovery requires separate consent. Legacy Force decrypt and browser Force can retain unverified bytes; do not treat them as authentic. Native legacy Force skips automatic extraction when an authentication check was bypassed. Reed-Solomon can help recover limited corruption when present.</li>
 	<li><strong>Split into chunks</strong>: Large legacy and PCV3 outputs can be split into custom-sized chunks and recombined during decryption. PCV3 removes the complete container only after every chunk is durably published.</li>

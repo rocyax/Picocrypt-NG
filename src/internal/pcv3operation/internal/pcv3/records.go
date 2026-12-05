@@ -113,7 +113,7 @@ type recordEngineSeams struct {
 
 type recordKeys struct {
 	xChaCha20 [32]byte
-	serpent   [32]byte
+	serpent   [64]byte
 	mac       [32]byte
 }
 
@@ -774,7 +774,7 @@ func loadRecordKeys(
 			pcv3credential.KeyRequest{
 				Label:       label,
 				Role:        pcv3credential.KeyRoleNotReplica,
-				OutputBytes: 32,
+				OutputBytes: uint16(len(destination)),
 			},
 			func(key []byte) error {
 				if len(key) != len(destination) {

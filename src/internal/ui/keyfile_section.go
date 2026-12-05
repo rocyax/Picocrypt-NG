@@ -242,7 +242,7 @@ func (a *App) showKeyfileNameForm(folder string) {
 		return validatePCV3OutputFilename(name)
 	}
 	dialog.ShowForm(
-		tr("keyfiles.create_title", "Create keyfile"), tr("action.create", "Create"), tr("action.cancel", "Cancel"),
+		tr("keyfiles.create_title", "Create a 64-byte keyfile"), tr("action.create", "Create"), tr("action.cancel", "Cancel"),
 		[]*widget.FormItem{widget.NewFormItem(tr("output.label", "Save output as:"), filename)},
 		func(confirmed bool) {
 			if !confirmed || filename.Validate() != nil {
@@ -304,7 +304,7 @@ func writeGeneratedKeyfile(ctx context.Context, target string) (retErr error) {
 	if err != nil {
 		return err
 	}
-	var key [32]byte
+	var key [64]byte
 	defer secret.SecureZero(key[:])
 	if _, err := rand.Read(key[:]); err != nil {
 		return errGenerateKeyfileRandom

@@ -3,6 +3,7 @@
 package pcv3
 
 import (
+	pcencoding "Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3ranges"
 	"Picocrypt-NG/internal/pcv3publication"
@@ -22,7 +23,7 @@ import (
 type independentD1Admitter struct{ calls int }
 
 func (a *independentD1Admitter) AdmitKDF(_ context.Context, p pcv3credential.KDFProfile) (pcv3credential.KDFAdmission, error) {
-	if (p.ID != 2 && p.ID != 3) || p.Argon2Version != 19 || p.Time != 8 || p.MemoryKiB != 1048576 || p.Parallelism != 8 || p.OutputBytes != 32 {
+	if (p.ID != 2 && p.ID != 3) || p.Argon2Version != 19 || p.Time != 8 || p.MemoryKiB != 1048576 || p.Parallelism != 8 || p.OutputBytes != 64 {
 		return pcv3credential.KDFAdmissionDenied, nil
 	}
 	a.calls++
@@ -32,16 +33,16 @@ func (a *independentD1Admitter) AdmitKDF(_ context.Context, p pcv3credential.KDF
 func independentD1File(t *testing.T, name string) []byte {
 	t.Helper()
 	hashes := map[string]string{
-		"normal.pcv":                  "a468f66c81849b03c58312acf7f2f90677e317ad200820e90ec38da5b0459bcb",
-		"d1.pcv":                      "487a18056597d97e36ebcaf70aed25ec9cdbd306803ebaf618eba186e05d00bd",
-		"d1-standard.pcv":             "22fda4fbe068d85f41d8fe22857320172c67fc5ba806823ce57bdd1072b113bf",
-		"d1-empty-standard.pcv":       "e0dd184499a8dfafef2c174310f8fb92cac1a709456bf4e5a6f76f4ecb1298ae",
-		"d1-exact-mib-paranoid.pcv":   "860396fa78f4f18778cf798fc28f72895f0c0c0bb9ff5e29f3850b1ab37cbf62",
-		"d1-multi-standard.pcv":       "4d730c915da97dda4a13a50686ba376492885cb41eda21db8a2e80f7082df01c",
-		"d1-multi-paranoid.pcv":       "7602d9060d9ba80372a95de9cf7a359ad61908a116361cb3bd7df28b9c71c7fb",
-		"d1-multi-rs-standard.pcv":    "cbea8b3643421511bd9db74048b7e0cf92ec0e0f0388cc4a6a44ed06e7476605",
-		"d1-multi-rs-paranoid.pcv":    "f7f4b2408ecbeba26df6e1db8a72b516939f0574c8628182b899d1d95c76a853",
-		"d1-outer-exact-standard.pcv": "226259647a867aba9b208f4ef05d7796507cdba86c72b352853eda110dbed328",
+		"normal.pcv":                  "ed9f1c22d949f4839b8d8246e65b4c66aa307e9f6d7803cc732c4e499dba129a",
+		"d1.pcv":                      "743712ad9e907ac673ddcb723e397135ce7ffb4f5b80e36d332c1c1789ac8f95",
+		"d1-standard.pcv":             "67f4df58b0ba8553684d58d8f860e452c5962b064ffc1304b8a4c58f6a093d21",
+		"d1-empty-standard.pcv":       "0f664aaae873e6e13e9434e9458db50b73e0313c70f5543bf1948bd21515de52",
+		"d1-exact-mib-paranoid.pcv":   "1c3800e78e08c9dc4f4315d70d336e29bbe48db04e81d3faf8496487ba48faf0",
+		"d1-multi-standard.pcv":       "acee48698a4790951758366ac4e093707cc3a08264e5eb8d2a0cadc386b5449d",
+		"d1-multi-paranoid.pcv":       "8175d200eae2f9c256ffdabdcdb95d4af76b2cd983dc3abe1fca0f050e16336f",
+		"d1-multi-rs-standard.pcv":    "f47de54584a27035f37361b9dfdd580a8f77fe5cd8936a97aa825eaeda75b7ca",
+		"d1-multi-rs-paranoid.pcv":    "47cd792da3c312096b765e3cd7d3b8b74bad8a370006d412fe605a2f530884d0",
+		"d1-outer-exact-standard.pcv": "a315c3172d8b4da7a01585d41e40465e436140acc711d0f243696a11fd8b93b3",
 		"d1-pre-c.pcv":                "30b62308a0bcda8d56368ac37c8c7424c36e37945401048cbd20b1044773c631",
 		"plaintext.bin":               "42ae995f0c0b4be8883494e43a5ebb425bbd7e70407c6316a2bbc2069299c93b",
 		"password.bin":                "e56cef65373463f9559e0f852b508b4fdb6af16b8a57c73f2a20bcc6f2a5e4f3",
@@ -191,6 +192,9 @@ func independentD1Entropy(t *testing.T, suite Suite) *bytes.Reader {
 		if err != nil || len(value) == 0 {
 			t.Fatalf("missing independent entropy %q", label)
 		}
+		if label == "volume key" && suite == SuiteStandard {
+			value = value[:32]
+		}
 		entropy = append(entropy, value...)
 	}
 	return bytes.NewReader(entropy)
@@ -232,9 +236,9 @@ func TestIndependentD1CompositionProductionKDF(t *testing.T) {
 	} {
 		t.Run(test.fixture, func(t *testing.T) {
 			volume := independentD1File(t, test.fixture)
-			if test.fixture == "d1-outer-exact-standard.pcv" && len(volume) != 1049344 {
+			if test.fixture == "d1-outer-exact-standard.pcv" && len(volume) != 1049472 {
 				// 1,048,576 outer plaintext bytes + two 64-byte tags +
-				// two 320-byte bootstraps. The final outer record is empty.
+				// two 384-byte bootstraps. The final outer record is empty.
 				t.Fatalf("exact outer boundary lost its mandatory final tag: %d bytes", len(volume))
 			}
 			admitter := &independentD1Admitter{}
@@ -315,7 +319,7 @@ func independentD1ProductionWriterMatchesReference(t *testing.T, fixture string,
 
 func TestIndependentD1CompleteBootstrapLossRetainsAuthenticatedPlaintext(t *testing.T) {
 	// Literal frozen wire length keeps loss independent of production geometry.
-	const bootstrapBytes = 320
+	const bootstrapBytes = 384
 	for _, fixture := range []string{"d1.pcv", "d1-standard.pcv"} {
 		for _, lost := range []string{"front", "tail"} {
 			t.Run(fixture+"/"+lost, func(t *testing.T) {
@@ -384,5 +388,33 @@ func TestD1RecoveryMapExhaustionKeepsResourceStage(t *testing.T) {
 	defer result.Close()
 	if err == nil || result.Outcome() != OutcomeOperationFailed || result.Stage() != StageResourceBudget || result.Code() != CodeOperationFailed || outputs != 0 {
 		t.Fatalf("D1 resource refusal: %v/%v/%v, %v, outputs %d", result.Outcome(), result.Stage(), result.Code(), err, outputs)
+	}
+}
+
+// Keep both replicas RS-valid while modifying the last wrapped VolumeKey byte.
+// A MAC covering only the upstream 32-byte key would let the unwrap run.
+func TestIndependentParanoidAuthenticatesWholeWrappedKey(t *testing.T) {
+	volume := independentD1File(t, "normal.pcv")
+	codecs := mustReaderCodecs(t)
+	for _, slot := range []int{16, len(volume) - 48 - 960} {
+		lane := volume[slot+3*192 : slot+4*192]
+		data := append([]byte(nil), lane[:64]...)
+		data[31] ^= 1 // decoded offset 223
+		if err := pcencoding.EncodeInto(lane, codecs.RS64, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	admitter := &independentD1Admitter{}
+	emitted := false
+	result, err := Recover(context.Background(), bytes.NewReader(volume), int64(len(volume)), independentD1Factors(t, ""), admitter, RecoveryModeNormalV3, func(*RecoveryResult, CapsuleRole, RecoveryOutputPlan, RecoveryEmitter) error {
+		emitted = true
+		return nil
+	})
+	if err != nil || result == nil {
+		t.Fatalf("recover: %v, %v", result, err)
+	}
+	defer result.Close()
+	if result.Outcome() != OutcomeCredentialsOrDamage || result.Stage() != StageWrapAuth || emitted || admitter.calls != 1 {
+		t.Fatalf("outcome=%v stage=%v emitted=%v KDFs=%d", result.Outcome(), result.Stage(), emitted, admitter.calls)
 	}
 }

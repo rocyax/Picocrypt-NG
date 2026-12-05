@@ -1,6 +1,7 @@
 name: picocrypt-ng
+title: Picocrypt NG Paranoid
 summary: A very small, very simple, yet very secure encryption tool.
-description: Picocrypt NG is a very small, very simple, yet very secure encryption tool that you can use to protect your files. It's designed to be the go-to tool for encryption, with a focus on security, simplicity, and reliability. Picocrypt NG uses the secure XChaCha20 cipher and the Argon2id key derivation function to provide a high level of security.
+description: Picocrypt NG Paranoid encrypts files locally using Argon2id for key derivation. Paranoid mode uses AES-256 + XChaCha20.
 version: "3.1"
 confinement: strict
 base: core22

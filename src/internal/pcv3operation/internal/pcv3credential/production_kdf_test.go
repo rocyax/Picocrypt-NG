@@ -14,10 +14,10 @@ import (
 )
 
 const (
-	productionKDFFixtureSHA256  = "17e39ae0474b4351e1e9978b4fc8f98e640f700a34e4af110d6b728e95235b83"
-	productionKDFInputBytes     = 64
-	productionKDFSaltBytes      = 16
-	productionKDFRootBytes      = 32
+	productionKDFFixtureSHA256 = "cfc606af8d0cc7419546b3e4252ff43800a41178e4240d3cb03897fdd3f58bb6"
+	productionKDFInputBytes    = 64
+	productionKDFSaltBytes     = 16
+
 	productionKDFProfileCount   = 2
 	productionKDFFixtureVersion = 1
 )
@@ -138,7 +138,7 @@ func TestProductionKDFExactProfiles(t *testing.T) {
 				t,
 				test.id+" CredentialRoot",
 				vector.CredentialRootHex,
-				productionKDFRootBytes,
+				test.suite.RootBytes(),
 			)
 			defer pcsecret.SecureZero(wantRoot)
 
@@ -167,7 +167,7 @@ func TestProductionKDFExactProfiles(t *testing.T) {
 				t.Fatalf("production KDF %s returned no CredentialRoot", test.id)
 			}
 			defer root.close()
-			if root.secret.Len() != productionKDFRootBytes ||
+			if root.secret.Len() != test.suite.RootBytes() ||
 				!bytes.Equal(root.secret.Bytes(), wantRoot) {
 				t.Fatalf(
 					"production KDF %s CredentialRoot = %x; want %x",

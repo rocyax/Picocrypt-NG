@@ -299,10 +299,11 @@ try {
     if ($source.Contains('install-authority.nsh') -and -not (Test-Path -LiteralPath (Join-Path $fixture 'dist\windows\install-authority.nsh'))) {
         throw 'Required installer authority include was not copied into the native fixture.'
     }
-    foreach ($literal in @('!define APPNAME     "Picocrypt-NG"', '!define PROGID      "PicocryptNG.pcv"')) {
+    foreach ($literal in @('!define APPNAME     "Picocrypt-NG"', '!define DISPLAYNAME "Picocrypt NG Paranoid"', '!define PROGID      "PicocryptNG.pcv"')) {
         if (-not $source.Contains($literal)) { throw "Missing fixture namespace anchor: $literal" }
     }
     $source = $source.Replace('!define APPNAME     "Picocrypt-NG"', "!define APPNAME     `"$app`"")
+    $source = $source.Replace('!define DISPLAYNAME "Picocrypt NG Paranoid"', "!define DISPLAYNAME `"$app Display`"")
     $source = $source.Replace('!define PROGID      "PicocryptNG.pcv"', "!define PROGID      `"$app.pcv`"")
     $source = $source.Replace('Software\Classes\.pcv', "Software\Classes\.$app").Replace('".pcv"', "`".$app`"")
     $scriptPath = Join-Path $fixture 'dist\windows\installer.nsi'

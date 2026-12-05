@@ -382,7 +382,7 @@ func setCheckTooltip(check *ttwidget.Check, text string) {
 
 func (a *App) refreshAdvancedLocalizedText() {
 	setCheckText(a.paranoidCheck, tr("advanced.paranoid.label", "Paranoid mode"))
-	setCheckTooltip(a.paranoidCheck, tr("advanced.paranoid.tooltip", "Adds Serpent encryption; uses HMAC-SHA3."))
+	setCheckTooltip(a.paranoidCheck, tr("advanced.paranoid.tooltip", "Encrypts with AES-256 and XChaCha20."))
 	setCheckText(a.compressCheck, tr("advanced.compress.label", "Compress files"))
 	setCheckTooltip(a.compressCheck, tr("advanced.compress.tooltip", "Compress before encrypting"))
 	setCheckText(a.reedSolomonCheck, tr("advanced.reed_solomon.label", "Reed-Solomon"))
@@ -450,7 +450,7 @@ func (a *App) Run(startupPaths []string, intent StartupIntent) {
 	// taskbars/docks show the .desktop Name or WM_CLASS, and mixing in the
 	// version made the user-visible name inconsistent across DEs. The version
 	// stays available via the CLI and the packaged file metadata.
-	a.Window = a.fyneApp.NewWindow("Picocrypt NG")
+	a.Window = a.fyneApp.NewWindow("Picocrypt NG Paranoid")
 	// NewWindow initializes the GLFW driver; native window creation happens on Show.
 	prepareWindowIdentity()
 	a.Window.SetIcon(appIcon)

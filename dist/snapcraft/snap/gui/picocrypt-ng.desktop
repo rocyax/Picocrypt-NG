@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Terminal=false
-Name=Picocrypt NG
+Name=Picocrypt NG Paranoid
 Exec=picocrypt-ng %f
 Icon=${SNAP}/meta/gui/picocrypt-ng.svg
 MimeType=application/x-pcv;

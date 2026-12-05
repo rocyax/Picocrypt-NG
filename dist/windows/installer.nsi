@@ -32,15 +32,16 @@
 
 ; --- Defines ---
 !define APPNAME     "Picocrypt-NG"
+!define DISPLAYNAME "Picocrypt NG Paranoid"
 !define COMPANYNAME "Picocrypt-NG developers"
 !define DESCRIPTION "Small, secure file encryption tool"
-!define HELPURL     "https://github.com/Picocrypt/Picocrypt-NG"
+!define HELPURL     "https://github.com/rocyax/Picocrypt-NG"
 !define PROGID      "PicocryptNG.pcv"
 !define EXPLORER_ENCRYPT_VERB "PicocryptNG.Encrypt"
 !define ARP         "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}"
 
 ; --- Installer attributes ---
-Name              "${APPNAME}"
+Name              "${DISPLAYNAME}"
 OutFile "Picocrypt-NG-Setup.exe"
 ; This relative marker preserves the Browse dialog's application-name suffix.
 ; .onInit replaces it before use; an absolute /D cannot equal this marker.
@@ -52,8 +53,8 @@ ShowInstDetails   show
 ShowUnInstDetails show
 
 VIProductVersion  "${VERSION}.0.0"
-VIAddVersionKey   "ProductName"     "${APPNAME}"
-VIAddVersionKey   "FileDescription" "${APPNAME} installer"
+VIAddVersionKey   "ProductName"     "${DISPLAYNAME}"
+VIAddVersionKey   "FileDescription" "${DISPLAYNAME} installer"
 VIAddVersionKey   "FileVersion"     "${VERSION}"
 VIAddVersionKey   "ProductVersion"  "${VERSION}"
 VIAddVersionKey   "LegalCopyright"  "(c) ${COMPANYNAME}"
@@ -116,12 +117,12 @@ Section "-Picocrypt-NG (required)" SecCore
     ; /SD IDCANCEL: silent installs (/S) get no dialog, so default to cancel ->
     ; abort rather than looping on the implicit retry default.
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
-      "Could not update Picocrypt-NG.exe.$\r$\nIt may still be running - please close Picocrypt-NG, then click Retry." \
+      "Could not update Picocrypt-NG.exe.$\r$\nIt may still be running - please close ${DISPLAYNAME}, then click Retry." \
       /SD IDCANCEL \
       IDRETRY pcng_main_retry
     ; Non-zero exit so unattended installs can detect the failure.
     SetErrorLevel 2
-    Abort "Setup cannot continue while Picocrypt-NG is running."
+    Abort "Setup cannot continue while ${DISPLAYNAME} is running."
   ${EndIf}
   SetOverwrite on
 
@@ -147,7 +148,7 @@ Section "-Picocrypt-NG (required)" SecCore
   WriteRegStr HKLM "Software\${APPNAME}" "InstallDir" "$INSTDIR"
 
   ; --- Add/Remove Programs entry (D-23) ---
-  WriteRegStr HKLM "${ARP}" "DisplayName"          "${APPNAME}"
+  WriteRegStr HKLM "${ARP}" "DisplayName"          "${DISPLAYNAME}"
   WriteRegStr HKLM "${ARP}" "DisplayIcon"          '"$INSTDIR\Picocrypt-NG.exe",0'
   WriteRegStr HKLM "${ARP}" "DisplayVersion"       "${VERSION}"
   WriteRegStr HKLM "${ARP}" "Publisher"            "${COMPANYNAME}"
@@ -180,13 +181,13 @@ Section "Associate .pcv files" SecAssoc
   WriteRegStr HKLM "Software\Classes\.pcv\OpenWithProgids" "${PROGID}" ""
 
   ; --- ProgID key (D-21) ---
-  WriteRegStr HKLM "Software\Classes\${PROGID}" ""                "Picocrypt-NG encrypted volume"
-  WriteRegStr HKLM "Software\Classes\${PROGID}" "FriendlyAppName" "${APPNAME}"
+  WriteRegStr HKLM "Software\Classes\${PROGID}" ""                "${DISPLAYNAME} encrypted volume"
+  WriteRegStr HKLM "Software\Classes\${PROGID}" "FriendlyAppName" "${DISPLAYNAME}"
   WriteRegStr HKLM "Software\Classes\${PROGID}\DefaultIcon" ""    '"$INSTDIR\pcv-icon.ico"'
   WriteRegStr HKLM "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\Picocrypt-NG.exe" "%1"'
 
   ; --- ApplicationCapabilities (D-22) ---
-  WriteRegStr HKLM "Software\${APPNAME}\Capabilities" "ApplicationName"        "${APPNAME}"
+  WriteRegStr HKLM "Software\${APPNAME}\Capabilities" "ApplicationName"        "${DISPLAYNAME}"
   WriteRegStr HKLM "Software\${APPNAME}\Capabilities" "ApplicationDescription" "${DESCRIPTION}"
   WriteRegStr HKLM "Software\${APPNAME}\Capabilities" "ApplicationIcon"        '"$INSTDIR\Picocrypt-NG.exe",0'
   WriteRegStr HKLM "Software\${APPNAME}\Capabilities\FileAssociations" ".pcv"  "${PROGID}"
@@ -199,7 +200,7 @@ Section "Associate .pcv files" SecAssoc
 SectionEnd
 
 !macro RegisterExplorerEncrypt CLASS
-  WriteRegStr HKLM "Software\Classes\${CLASS}\shell\${EXPLORER_ENCRYPT_VERB}" "" "Encrypt with Picocrypt NG"
+  WriteRegStr HKLM "Software\Classes\${CLASS}\shell\${EXPLORER_ENCRYPT_VERB}" "" "Encrypt with ${DISPLAYNAME}"
   WriteRegStr HKLM "Software\Classes\${CLASS}\shell\${EXPLORER_ENCRYPT_VERB}" "MultiSelectModel" "Single"
   WriteRegStr HKLM "Software\Classes\${CLASS}\shell\${EXPLORER_ENCRYPT_VERB}\command" "" '"$INSTDIR\Picocrypt-NG.exe" --shell-encrypt -- "%1"'
 !macroend
@@ -209,7 +210,7 @@ SectionEnd
   DeleteRegKey HKLM "Software\Classes\Directory\shell\${EXPLORER_ENCRYPT_VERB}"
 !macroend
 
-Section "Encrypt with Picocrypt NG in Explorer" SecExplorerEncrypt
+Section "Encrypt with ${DISPLAYNAME} in Explorer" SecExplorerEncrypt
   !insertmacro RegisterExplorerEncrypt "*"
   !insertmacro RegisterExplorerEncrypt "Directory"
 SectionEnd
@@ -226,7 +227,7 @@ SectionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Picocrypt-NG requires 64-bit Windows."
+    MessageBox MB_ICONSTOP "${DISPLAYNAME} requires 64-bit Windows."
     Abort
   ${EndIf}
   SetRegView 64
@@ -247,21 +248,25 @@ FunctionEnd
 
 ; --- Section: Desktop shortcut ---
 Section "Desktop shortcut" SecDesktop
-  CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\Picocrypt-NG.exe"
+  Delete "$DESKTOP\${APPNAME}.lnk"
+  CreateShortCut "$DESKTOP\${DISPLAYNAME}.lnk" "$INSTDIR\Picocrypt-NG.exe"
 SectionEnd
 
 ; --- Section: Start Menu folder ---
 Section "Start Menu folder" SecStartMenu
-  CreateDirectory "$SMPROGRAMS\${APPNAME}"
-  CreateShortCut  "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"  "$INSTDIR\Picocrypt-NG.exe"
-  CreateShortCut  "$SMPROGRAMS\${APPNAME}\Uninstall.lnk"   "$INSTDIR\Uninstall.exe"
+  Delete "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"
+  Delete "$SMPROGRAMS\${APPNAME}\Uninstall.lnk"
+  RMDir "$SMPROGRAMS\${APPNAME}"
+  CreateDirectory "$SMPROGRAMS\${DISPLAYNAME}"
+  CreateShortCut  "$SMPROGRAMS\${DISPLAYNAME}\${DISPLAYNAME}.lnk"  "$INSTDIR\Picocrypt-NG.exe"
+  CreateShortCut  "$SMPROGRAMS\${DISPLAYNAME}\Uninstall.lnk"   "$INSTDIR\Uninstall.exe"
 SectionEnd
 
 ; --- LangString descriptions (Pitfall 8 — MUST come AFTER MUI_LANGUAGE and AFTER all sections) ---
-LangString DESC_SecAssoc     ${LANG_ENGLISH} "Make Picocrypt-NG the default handler for .pcv files (Open With + Default Apps integration)."
+LangString DESC_SecAssoc     ${LANG_ENGLISH} "Make ${DISPLAYNAME} the default handler for .pcv files (Open With + Default Apps integration)."
 LangString DESC_SecExplorerEncrypt ${LANG_ENGLISH} "Open a selected file or folder for encryption from Windows Explorer."
-LangString DESC_SecDesktop   ${LANG_ENGLISH} "Add a Desktop shortcut for Picocrypt-NG."
-LangString DESC_SecStartMenu ${LANG_ENGLISH} "Create a Start Menu folder with Picocrypt-NG and its uninstaller."
+LangString DESC_SecDesktop   ${LANG_ENGLISH} "Add a Desktop shortcut for ${DISPLAYNAME}."
+LangString DESC_SecStartMenu ${LANG_ENGLISH} "Create a Start Menu folder with ${DISPLAYNAME} and its uninstaller."
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecAssoc}     $(DESC_SecAssoc)
@@ -302,6 +307,10 @@ Section "Uninstall"
   RMDir  "$INSTDIR"
 
   ; --- Shortcuts (D-28) ---
+  Delete "$DESKTOP\${DISPLAYNAME}.lnk"
+  Delete "$SMPROGRAMS\${DISPLAYNAME}\${DISPLAYNAME}.lnk"
+  Delete "$SMPROGRAMS\${DISPLAYNAME}\Uninstall.lnk"
+  RMDir  "$SMPROGRAMS\${DISPLAYNAME}"
   Delete "$DESKTOP\${APPNAME}.lnk"
   Delete "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"
   Delete "$SMPROGRAMS\${APPNAME}\Uninstall.lnk"

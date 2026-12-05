@@ -742,7 +742,7 @@ func TestAdvancedDisclosureKeepsOptionTooltipsLocalized(t *testing.T) {
 	if a.advancedToggleBtn.Text != tr("advanced.title", "Advanced") {
 		t.Fatalf("advanced disclosure title = %q; want localized title", a.advancedToggleBtn.Text)
 	}
-	if got := a.paranoidCheck.ToolTip(); got != tr("advanced.paranoid.tooltip", "Adds Serpent encryption; uses HMAC-SHA3.") {
+	if got := a.paranoidCheck.ToolTip(); got != tr("advanced.paranoid.tooltip", "Encrypts with AES-256 and XChaCha20.") {
 		t.Fatalf("paranoid tooltip = %q; want localized tooltip", got)
 	}
 	if canvasTreeContainsLabelWithText(a.advancedDetail, tr("advanced.summary.defaults", "Optional settings. Defaults are recommended for most files.")) {

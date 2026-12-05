@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Picocrypt NG
+Name=Picocrypt NG Paranoid
 GenericName=File Encryption
 Comment=A very small, very simple, yet very secure encryption tool
 Exec=picocrypt-ng-gui %f

@@ -3,17 +3,19 @@ package pcv3crypto
 
 import (
 	"Picocrypt-NG/internal/secret"
+	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/sha3"
 	"errors"
 
-	"github.com/Picocrypt-NG/serpent"
 	"golang.org/x/crypto/chacha20"
 )
 
 const (
 	pcv3StreamKeySize    = 32
 	pcv3XChaChaNonceSize = 24
-	pcv3SerpentIVSize    = 16
+	wideKeySize          = 64
 )
 
 // ErrPCV3StreamShape reports an invalid caller-owned buffer, key, nonce, or IV
@@ -49,59 +51,37 @@ func pcv3XChaCha20(destination, source, key, nonce []byte) error {
 	return nil
 }
 
-// PCV3UnwrapParanoid1 applies the schema-1 Paranoid reader transform in its
-// normative XChaCha20-then-Serpent-CTR order. Both fresh streams start at
-// counter zero. Source and destination have the same overlap contract as the
-// Standard transform.
-func PCV3UnwrapParanoid1(destination, source, xChaChaKey, nonce, serpentKey, serpentIV []byte) error {
-	if !validPCV3ParanoidShape(destination, source, xChaChaKey, nonce, serpentKey, serpentIV) {
+// The fork's Paranoid transform XORs two separately keyed streams. Each
+// record and each replica has its own authenticated nonce/IV tuple. Copy only
+// after constructing the streams, since even key material may alias output.
+func paranoidStream(dst, src, xKey, nonce, wideKey, iv []byte) error {
+	if len(dst) != len(src) || len(xKey) != 32 || len(nonce) != 24 || len(wideKey) != wideKeySize || len(iv) != aes.BlockSize {
 		return ErrPCV3StreamShape
 	}
-
-	intermediate := make([]byte, len(source))
-	defer secret.SecureZero(intermediate)
-	if err := pcv3XChaCha20(intermediate, source, xChaChaKey, nonce); err != nil {
-		return err
-	}
-	return pcv3SerpentCTR(destination, intermediate, serpentKey, serpentIV)
-}
-
-// PCV3WrapParanoid1 applies the schema-1 Paranoid writer transform in its
-// normative Serpent-CTR-then-XChaCha20 order. The order is intentionally not
-// shared with the reader transform.
-func PCV3WrapParanoid1(destination, source, xChaChaKey, nonce, serpentKey, serpentIV []byte) error {
-	if !validPCV3ParanoidShape(destination, source, xChaChaKey, nonce, serpentKey, serpentIV) {
-		return ErrPCV3StreamShape
-	}
-
-	intermediate := make([]byte, len(source))
-	defer secret.SecureZero(intermediate)
-	if err := pcv3SerpentCTR(intermediate, source, serpentKey, serpentIV); err != nil {
-		return err
-	}
-	return pcv3XChaCha20(destination, intermediate, xChaChaKey, nonce)
-}
-
-func validPCV3ParanoidShape(destination, source, xChaChaKey, nonce, serpentKey, serpentIV []byte) bool {
-	return len(destination) == len(source) &&
-		len(xChaChaKey) == pcv3StreamKeySize && len(nonce) == pcv3XChaChaNonceSize &&
-		len(serpentKey) == pcv3StreamKeySize && len(serpentIV) == pcv3SerpentIVSize
-}
-
-func pcv3SerpentCTR(destination, source, key, iv []byte) error {
-	if len(destination) != len(source) || len(key) != pcv3StreamKeySize || len(iv) != pcv3SerpentIVSize {
-		return ErrPCV3StreamShape
-	}
-	block, err := serpent.NewCipher(key)
+	aesKey, err := hkdf.Expand(sha3.New512, wideKey, "Picocrypt NG Paranoid/v1/AES-256-CTR", 32)
 	if err != nil {
-		return ErrPCV3StreamShape
+		return err
 	}
-	if wipe, ok := block.(interface{ Zero() }); ok {
-		defer wipe.Zero()
+	defer secret.SecureZero(aesKey)
+	a, err := aes.NewCipher(aesKey)
+	if err != nil {
+		return err
 	}
-	input := append([]byte(nil), source...)
-	defer secret.SecureZero(input)
-	// #nosec G407 -- the caller supplies the independently authenticated PCV3 capsule IV.
-	cipher.NewCTR(block, iv).XORKeyStream(destination, input)
+	x, err := chacha20.NewUnauthenticatedCipher(xKey, nonce)
+	if err != nil {
+		return err
+	}
+	aesCTR := cipher.NewCTR(a, iv)
+	copy(dst, src)
+	aesCTR.XORKeyStream(dst, dst)
+	x.XORKeyStream(dst, dst)
 	return nil
+}
+
+func PCV3UnwrapParanoid1(dst, src, xKey, nonce, wideKey, iv []byte) error {
+	return paranoidStream(dst, src, xKey, nonce, wideKey, iv)
+}
+
+func PCV3WrapParanoid1(dst, src, xKey, nonce, wideKey, iv []byte) error {
+	return paranoidStream(dst, src, xKey, nonce, wideKey, iv)
 }

@@ -88,14 +88,14 @@ func (probe *pipelineProbe) seams() pipelineSeams {
 		derive: func(
 			input []byte,
 			salt []byte,
-			_ KDFProfile,
+			profile KDFProfile,
 		) ([]byte, error) {
 			probe.kdfCalls++
 			probe.kdfInputs = append(probe.kdfInputs, input)
 			probe.kdfSalts = append(probe.kdfSalts, salt)
 			returned := bytes.Repeat(
 				[]byte{byte(0x90 + probe.kdfCalls)},
-				credentialRootBytes,
+				int(profile.OutputBytes),
 			)
 			probe.kdfReturns = append(probe.kdfReturns, returned)
 			if probe.cancelDuringKDF != nil {
@@ -141,7 +141,7 @@ func (probe *pipelineProbe) seams() pipelineSeams {
 					)
 					return bytes.Repeat(
 						[]byte{byte(0xa0 + len(probe.extractRoots))},
-						derivedKeyBytes,
+						len(secret),
 					), nil
 				},
 				func(_ []byte, _ string, length int) ([]byte, error) {

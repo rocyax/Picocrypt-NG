@@ -21,7 +21,7 @@ type Suite uint16
 
 const (
 	SuiteStandard1 Suite = 0x0001
-	SuiteParanoid1 Suite = 0x0002
+	SuiteParanoid1 Suite = 0x8002
 )
 
 // KDFProfile is a value snapshot of one suite-selected Argon2id profile.
@@ -157,7 +157,7 @@ func fixedProfileForSuite(suite Suite) (KDFProfile, error) {
 			MemoryKiB:     FixedKDFMemoryKiB,
 			Parallelism:   8,
 			SaltBytes:     16,
-			OutputBytes:   32,
+			OutputBytes:   wideKeyBytes,
 		}, nil
 	default:
 		return KDFProfile{}, newKDFError(KDFErrorInvalidSuite, suite)
@@ -281,7 +281,7 @@ func runProfileKDFBorrowed(
 		return nil, newKDFError(KDFErrorOutput, suite)
 	}
 
-	owned := make([]byte, credentialRootBytes)
+	owned := make([]byte, profile.OutputBytes)
 	copy(owned, returned)
 	return pcsecret.SecretFrom(owned), nil
 }

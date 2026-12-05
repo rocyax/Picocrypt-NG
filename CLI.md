@@ -25,7 +25,7 @@ cryptographic options:
 - **XChaCha20** symmetric encryption with a 256-bit key
 - **Argon2id** memory-hard key derivation
 - **BLAKE2b-512** message authentication
-- **Optional Serpent-CTR** cascade cipher (paranoid mode)
+- **Optional AES-256-CTR** cascade cipher (paranoid mode)
 - **Reed-Solomon** error correction for data recovery
 - **Optional D1** encryption that hides the recognizable format header
 
@@ -107,14 +107,14 @@ Direct Linux executables disable kernel core dumps and ordinary peer debugger at
 |------|------|---------|-------------|
 | `--pcv3` | bool | true | Create PCV3; disabling is unsupported |
 | `--comments` | string | | Header comment: plaintext in Normal, encrypted inside D1 |
-| `--paranoid` | bool | false | Enable Serpent-CTR + XChaCha20 cascade |
+| `--paranoid` | bool | false | Enable AES-256-CTR + XChaCha20 |
 | `--reed-solomon` | bool | false | Enable Reed-Solomon error correction |
 | `--deniability` | bool | false | Create PCV3 D1; `--paranoid` is optional |
 | `--compress` | bool | false | Compress files before encryption |
 
 Normal PCV3 supports regular files, folders/ZIP payloads, Reed-Solomon, splitting, and
 stdin/stdout. `--deniability` creates random-looking PCV3 D1; add `--paranoid` for the
-Serpent cascade. The [fixed D1C KDF](Internals.md#pcv3-d1c) is independent of
+AES-256-CTR layer. The [fixed D1C KDF](Internals.md#pcv3-d1c) is independent of
 that cipher choice. D1 accepts files,
 folders/multiple inputs, compression, splitting, raw stdin/stdout, and the same password-only,
 keyfile-only, or combined credential policies as Normal PCV3. Normal archive payloads use the explicit `--pcv3-archive=extract` action.
@@ -642,7 +642,7 @@ Ensure all chunk files are in the same directory before decryption.
 
 - `--quiet` suppresses progress output; its effect on runtime depends on the workload
 - Reed-Solomon adds recovery data and increases output size
-- Paranoid adds a Serpent cascade. Normal PCV3 also changes the KDF from four
+- Paranoid adds an AES-256-CTR layer. Normal PCV3 also changes the KDF from four
   passes to eight; D1 keeps its fixed KDF. Measure the cost on the target hardware.
 - Legacy `--verify-first` adds a payload read and key derivation before decryption;
   it does not add keyfile binding to a legacy v2 volume

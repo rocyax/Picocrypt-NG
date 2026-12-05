@@ -18,7 +18,7 @@ The suffix and extra-byte fixtures keep the canonical volume through Probe, Insp
 | `normal-standard-combined-ordered-two-mib` | 2099608 | `5845cf7585fb85f5e48d20b9c0e2a075355190e2bb9445217f455bca31fcc9da` | `repeat:2097152x06` | `primary` | `success / none` |
 | `normal-standard-keyfiles-only-small` | 2361 | `3df9940425d3cc00825d403b4b81595b0ef215d387ffc0a9a4c38b84e24fb0dd` | `file:17` | `primary` | `success / none` |
 | `normal-standard-combined-unordered-rs-small` | 2488 | `0e72c6b980369851e4fcd83e3a07003cc1b79596d49d59210f256d4729b8e6db` | `file:33` | `primary` | `success / none` |
-| `normal-paranoid-combined-unordered-rs-small` | 2624 | `2c0d508e1da532ff9826e74a9ba97ef5ece161a052c05c963286e610f8a8b480` | `file:65` | `primary` | `success / none` |
+| `normal-paranoid-combined-unordered-rs-small` | 2624 | `40596b23871090872592c4d05cc3f5db57fcaf4d601cefe3417725d624d6b097` | `file:65` | `primary` | `success / none` |
 | `normal-degraded-capsule` | 2361 | `f7883ee171f0a9a30f5f6817c30034eed8426560667da3055063653ab86b2adc` | `file:17` | `backup` | `authenticated-degraded / capsule-rs` |
 | `normal-degraded-metadata` | 2361 | `e053fd8253456b8dcdc1b56d70bca0ef2f8cd9f375a73790b222022554d100e8` | `file:17` | `primary` | `authenticated-degraded / metadata` |
 | `normal-degraded-trailer` | 2361 | `705f4256e3593b8275ff3a5cc59a591a15cb4e057b03fea5673c6702a152f81d` | `file:17` | `primary` | `authenticated-degraded / tail-geometry` |

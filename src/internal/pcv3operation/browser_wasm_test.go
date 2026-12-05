@@ -46,6 +46,22 @@ func TestBrowserAddressSpacePolicyPreservesFixedKDF(t *testing.T) {
 	}
 }
 
+func TestBrowserKDFOutputWidthMatchesProfile(t *testing.T) {
+	for _, test := range []struct {
+		id, lanes uint8
+		width     uint32
+	}{
+		{1, 4, 32}, {2, 8, 64}, {pcv3credential.D1FixedKDFProfileID, 8, 64},
+	} {
+		for _, width := range []uint32{32, 64} {
+			profile := pcv3credential.KDFProfile{ID: test.id, Argon2Version: 19, Time: uint32(test.lanes), MemoryKiB: 1048576, Parallelism: test.lanes, SaltBytes: 16, OutputBytes: width}
+			if got := browserKDFWithinBudget(profile, 32<<20, BrowserMaxPlaintextBytes); got != (width == test.width) {
+				t.Errorf("profile %d with %d-byte root: admission=%v", test.id, width, got)
+			}
+		}
+	}
+}
+
 func TestBrowserWriteMalformedRequestConsumesEveryOwnedBuffer(t *testing.T) {
 	data, password, key, comment := []byte("input"), []byte("password"), []byte("keyfile"), []byte("comment")
 	request := &BrowserWriteRequest{Data: data, Password: password, Keyfiles: [][]byte{key}, Comment: comment, Suite: 255}

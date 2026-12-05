@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-pcv">
-    <comment>Picocrypt NG encrypted volume</comment>
-    <comment xml:lang="ru">Зашифрованный том Picocrypt NG</comment>
+    <comment>Picocrypt NG Paranoid encrypted volume</comment>
+    <comment xml:lang="ru">Зашифрованный том Picocrypt NG Paranoid</comment>
     <acronym>PCV</acronym>
     <expanded-acronym>Picocrypt Volume</expanded-acronym>
     <icon name="application-x-pcv"/>

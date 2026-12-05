@@ -218,7 +218,7 @@ func (keys *BorrowedKeys) CopyVolumeKey(destination []byte) error {
 		state.material.volumeKey.secret == nil {
 		return newOwnerError(OwnerErrorBorrowExpired)
 	}
-	if len(destination) != derivedKeyBytes {
+	if len(destination) != state.material.volumeKey.secret.Len() {
 		return newOwnerError(OwnerErrorDestination)
 	}
 	copy(destination, state.material.volumeKey.secret.Bytes())
@@ -239,7 +239,7 @@ func (keys *BorrowedKeys) CopyKey(
 	if !state.active || state.material == nil {
 		return newOwnerError(OwnerErrorBorrowExpired)
 	}
-	if len(destination) != derivedKeyBytes {
+	if len(destination) != int(request.OutputBytes) {
 		return newOwnerError(OwnerErrorDestination)
 	}
 	for i := range state.material.keys {
@@ -285,23 +285,23 @@ func validOwnerMaterial(
 	if material == nil ||
 		material.credentialRoot == nil ||
 		material.credentialRoot.secret == nil ||
-		material.credentialRoot.secret.Len() != credentialRootBytes ||
+		material.credentialRoot.secret.Len() != metadata.Suite.RootBytes() ||
 		material.volumeKey == nil ||
 		material.volumeKey.secret == nil ||
-		material.volumeKey.secret.Len() != derivedKeyBytes ||
+		material.volumeKey.secret.Len() != metadata.Suite.RootBytes() ||
 		material.credentialPRK == nil ||
 		material.credentialPRK.secret == nil ||
-		material.credentialPRK.secret.Len() != derivedKeyBytes ||
+		material.credentialPRK.secret.Len() != metadata.Suite.RootBytes() ||
 		material.volumePRK == nil ||
 		material.volumePRK.secret == nil ||
-		material.volumePRK.secret.Len() != derivedKeyBytes ||
+		material.volumePRK.secret.Len() != metadata.Suite.RootBytes() ||
 		len(material.keys) == 0 {
 		return false
 	}
 	for i := range material.keys {
 		if material.keys[i].row.suite != metadata.Suite ||
 			material.keys[i].secret == nil ||
-			material.keys[i].secret.Len() != derivedKeyBytes {
+			material.keys[i].secret.Len() != int(material.keys[i].row.request.OutputBytes) {
 			return false
 		}
 	}

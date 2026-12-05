@@ -173,7 +173,7 @@ func newCredential(
 				)
 			}
 
-			transcript, err := NewCanonicalTranscript(validated)
+			transcript, err := canonicalTranscriptForSuite(validated, suite)
 			if err != nil {
 				return newPipelineError(
 					PipelineErrorTranscript,
@@ -220,7 +220,7 @@ func newCredential(
 				return err
 			}
 
-			volumeKeyBytes := make([]byte, derivedKeyBytes)
+			volumeKeyBytes := make([]byte, suite.RootBytes())
 			defer pcsecret.SecureZero(volumeKeyBytes)
 			if err := readPipelineEntropy(
 				ctx,

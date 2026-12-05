@@ -896,12 +896,12 @@ class Pcv3DeviceBehaviorTest {
         var primaryFailure: Throwable? = null
         try {
             val damaged = assets.open("d1-standard.pcv").use { it.readBytes() }
-            assertEquals("frozen Standard D1 fixture size", 3115, damaged.size)
-            // Frozen reference layout: each 320-byte bootstrap contains three
-            // independent 64-byte MACs after its 128-byte wrapped-root prefix.
+            assertEquals("frozen Standard D1 fixture size", 3243, damaged.size)
+            // Frozen reference layout: each 384-byte bootstrap contains three
+            // independent 64-byte MACs after its 192-byte wrapped-root prefix.
             // Damage only their first bytes; both wrapped roots and body stay intact.
-            for (start in listOf(0, damaged.size - 320)) {
-                for (tagOffset in listOf(128, 192, 256)) {
+            for (start in listOf(0, damaged.size - 384)) {
+                for (tagOffset in listOf(192, 256, 320)) {
                     val index = start + tagOffset
                     damaged[index] = (damaged[index].toInt() xor 1).toByte()
                 }

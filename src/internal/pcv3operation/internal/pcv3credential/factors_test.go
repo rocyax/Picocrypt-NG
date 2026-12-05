@@ -146,7 +146,7 @@ func descriptorDigestEqual(descriptor FactorDescriptor, want [32]byte) bool {
 	return descriptor.digest != nil && bytes.Equal(descriptor.digest.Bytes(), want[:])
 }
 
-func digestCopyZero(digests [][32]byte) bool {
+func digestCopyZero(digests [][wideKeyBytes]byte) bool {
 	for i := range digests {
 		if !allZero(digests[i][:]) {
 			return false
@@ -1076,8 +1076,8 @@ func TestFactorSortedDuplicateCopyCleared(t *testing.T) {
 				Mode: CredentialModeKeyfilesOnly, KeyfileMode: KeyfileModeOrdered,
 				ExpectedPolicy: FactorPolicyKeyfilesOnly, Keyfiles: readers,
 			}
-			var retained [][32]byte
-			hooks := &factorHooks{observeSortedCopy: func(sorted [][32]byte) {
+			var retained [][wideKeyBytes]byte
+			hooks := &factorHooks{observeSortedCopy: func(sorted [][wideKeyBytes]byte) {
 				retained = sorted
 			}}
 			err := withValidatedFactors(

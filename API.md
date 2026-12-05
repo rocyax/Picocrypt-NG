@@ -1,5 +1,8 @@
 # Picocrypt NG API Reference
 
+> Fork format changes (including D1 geometry and Paranoid keys) take precedence over the upstream descriptions below. See [Picocrypt NG Paranoid](fork/README.md).
+
+
 Internal package APIs for developers working on or integrating with Picocrypt NG.
 
 > **Audit-critical code:** packages marked *(AUDIT-CRITICAL)* affect

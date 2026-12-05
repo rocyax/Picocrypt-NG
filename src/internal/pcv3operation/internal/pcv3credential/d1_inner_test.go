@@ -3,6 +3,7 @@ package pcv3credential
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"testing"
 )
@@ -12,8 +13,8 @@ import (
 // policy and cancellation contracts remain production requirements.
 func TestD1DerivedInnerOwnerFixedSuiteAndCallbackLifetime(t *testing.T) {
 	for _, profile := range []D1Profile{D1ProfileStandard, D1ProfileParanoid} {
-		inner := bytes.Repeat([]byte{0x31}, 32)
-		volume := bytes.Repeat([]byte{0x51}, 32)
+		inner := bytes.Repeat([]byte{0x31}, 64)
+		volume := bytes.Repeat([]byte{0x51}, profile.Suite().RootBytes())
 		var retained *Owner
 		var borrow *BorrowedKeys
 		var aliases map[string][]byte
@@ -26,14 +27,14 @@ func TestD1DerivedInnerOwnerFixedSuiteAndCallbackLifetime(t *testing.T) {
 			}
 			return owner.WithKeys(context.Background(), func(keys *BorrowedKeys) error {
 				borrow = keys
-				var key [32]byte
+				key := make([]byte, profile.Suite().RootBytes())
 				if err := keys.CopyVolumeKey(key[:]); err != nil {
 					return err
 				}
-				if !bytes.Equal(key[:], bytes.Repeat([]byte{0x51}, 32)) {
+				if !bytes.Equal(key[:], bytes.Repeat([]byte{0x51}, profile.Suite().RootBytes())) {
 					t.Fatal("inner VolumeKey changed with credential root redesign")
 				}
-				return keys.CopyKey(KeyRequest{Label: KeyLabelCredentialWrapMAC, Role: KeyRolePrimary, OutputBytes: 32}, key[:])
+				return keys.CopyKey(KeyRequest{Label: KeyLabelCredentialWrapMAC, Role: KeyRolePrimary, OutputBytes: 32}, key[:32])
 			})
 		})
 		if err != nil || retained == nil || borrow == nil {
@@ -60,7 +61,7 @@ func TestD1DerivedInnerOwnerClearsFailureCancellationAndPanic(t *testing.T) {
 			if exit == "cancel before" {
 				cancel()
 			}
-			inner, volume := bytes.Repeat([]byte{0x31}, 32), bytes.Repeat([]byte{0x51}, 32)
+			inner, volume := bytes.Repeat([]byte{0x31}, 64), bytes.Repeat([]byte{0x51}, 64)
 			var aliases map[string][]byte
 			calls := 0
 			callbackErr := errors.New("TEST ONLY inner callback failure")
@@ -104,7 +105,7 @@ func TestD1DerivedInnerOwnerClearsFailureCancellationAndPanic(t *testing.T) {
 func TestD1DerivedRecoverySessionConsumesRootAndExpiresAllCandidates(t *testing.T) {
 	for _, profile := range []D1Profile{D1ProfileStandard, D1ProfileParanoid} {
 		factors := d1InnerTestFactors()
-		inner := bytes.Repeat([]byte{0x35}, 32)
+		inner := bytes.Repeat([]byte{0x35}, 64)
 		tuples := []RecoveryCredentialTuple{d1InnerTestTuple(profile, factors, 0x31), d1InnerTestTuple(profile, factors, 0x42)}
 		var retained *RecoverySession
 		var candidate *RecoveryVolumeCandidate
@@ -121,7 +122,7 @@ func TestD1DerivedRecoverySessionConsumesRootAndExpiresAllCandidates(t *testing.
 				}
 			}
 			var err error
-			candidate, err = session.BindCandidate(context.Background(), 0, bytes.Repeat([]byte{0x71}, 32))
+			candidate, err = session.BindCandidate(context.Background(), 0, bytes.Repeat([]byte{0x71}, profile.Suite().RootBytes()))
 			if err != nil {
 				return err
 			}
@@ -157,7 +158,7 @@ func TestD1DerivedRecoveryClearsFailuresAndRejectsNonDerivedTuples(t *testing.T)
 			defer cancel()
 			profile := D1ProfileParanoid
 			factors := d1InnerTestFactors()
-			inner := bytes.Repeat([]byte{0x35}, 32)
+			inner := bytes.Repeat([]byte{0x35}, 64)
 			tuples := []RecoveryCredentialTuple{d1InnerTestTuple(profile, factors, 0x31), d1InnerTestTuple(profile, factors, 0x42)}
 			switch cause {
 			case "cancel before":
@@ -256,4 +257,32 @@ func d1MaterialAliases(material *keyMaterial) [][]byte {
 		}
 	}
 	return aliases
+}
+
+func TestD1ParanoidInnerRootUsesAll64Bytes(t *testing.T) {
+	input := make([]byte, 64)
+	for i := range input {
+		input[i] = byte(i)
+	}
+	const want = "162719961a2dcf5348e2bbb1e695dcb3c47655fc6197fda81506bbeabcc647cdaa9b6736bfde9ad516bb88da62f76fc53298fe29fd1e29e5b6b7aeb9822b392a"
+	root, err := d1InnerCredentialRoot(input, D1ProfileParanoid, defaultHKDFExtract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.close()
+	if hex.EncodeToString(root.secret.Bytes()) != want {
+		t.Fatal("D1 inner credential root differs from SHA3-512 extract vector")
+	}
+	input[63] ^= 1
+	changed, err := d1InnerCredentialRoot(input, D1ProfileParanoid, defaultHKDFExtract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer changed.close()
+	if bytes.Equal(changed.secret.Bytes(), root.secret.Bytes()) {
+		t.Fatal("D1 ignored the high half of I")
+	}
+	if short, err := d1InnerCredentialRoot(input[:32], D1ProfileParanoid, defaultHKDFExtract); err == nil || short != nil {
+		t.Fatal("D1 accepted a truncated inner root")
+	}
 }

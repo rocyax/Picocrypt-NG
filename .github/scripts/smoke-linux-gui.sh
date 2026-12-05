@@ -65,7 +65,7 @@ print_logs() {
   cat "$xvfb_log" >&2 || true
   printf '%s\n' '--- Openbox log ---' >&2
   cat "$openbox_log" >&2 || true
-  printf '%s\n' '--- Picocrypt NG log ---' >&2
+  printf '%s\n' '--- Picocrypt NG Paranoid log ---' >&2
   cat "$app_log" >&2 || true
 }
 
@@ -184,11 +184,11 @@ while :; do
     fail "the application exited before its window appeared (status $reap_status)"
   fi
 
-  if window_id="$(xdotool search --onlyvisible --limit 1 --name '^Picocrypt NG$' 2>/dev/null)"; then
+  if window_id="$(xdotool search --onlyvisible --limit 1 --name '^Picocrypt NG Paranoid$' 2>/dev/null)"; then
     break
   fi
   if ((SECONDS >= deadline)); then
-    fail "the Picocrypt NG window did not appear within 15 seconds"
+    fail "the Picocrypt NG Paranoid window did not appear within 15 seconds"
   fi
   sleep 0.1
 done
@@ -244,4 +244,4 @@ if grep -Fq \
   fail "the application log contains a fatal GL or Fyne diagnostic"
 fi
 
-echo "PASS: Picocrypt NG opened a real GL window and closed cleanly"
+echo "PASS: Picocrypt NG Paranoid opened a real GL window and closed cleanly"

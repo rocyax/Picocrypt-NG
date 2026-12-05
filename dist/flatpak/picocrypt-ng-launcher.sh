@@ -10,13 +10,13 @@ wayland|x11)
 	;;
 auto)
 	if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ] && [ "$#" -eq 0 ]; then
-		echo "Picocrypt-NG: no display detected (WAYLAND_DISPLAY/DISPLAY unset)." >&2
+		echo "Picocrypt NG Paranoid: no display detected (WAYLAND_DISPLAY/DISPLAY unset)." >&2
 		echo "Set PICOCRYPT_BACKEND=x11|wayland to force backend selection." >&2
 		exit 1
 	fi
 	;;
 *)
-	echo "Picocrypt-NG: invalid PICOCRYPT_BACKEND value '$backend'." >&2
+	echo "Picocrypt NG Paranoid: invalid PICOCRYPT_BACKEND value '$backend'." >&2
 	echo "Expected one of: auto, x11, wayland." >&2
 	exit 2
 	;;

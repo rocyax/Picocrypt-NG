@@ -96,6 +96,6 @@ go -C project mod verify
     snap_path="picocrypt-ng_${version}_amd64.snap"
     test -f "$snap_path" && test ! -L "$snap_path" && test -s "$snap_path"
     snap install --dangerous "./$snap_path"
-    test "$(timeout 45s runuser -u builder -- snap run picocrypt-ng --version)" = "Picocrypt-NG version v$version"
+    test "$(timeout 45s runuser -u builder -- snap run picocrypt-ng --version)" = "Picocrypt NG Paranoid version v$version"
 )
 check_snaps

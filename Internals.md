@@ -1,4 +1,7 @@
 # Internals
+
+> Fork format changes (including D1 geometry and Paranoid keys) take precedence over the upstream descriptions below. See [Picocrypt NG Paranoid](fork/README.md).
+
 The algorithms, key schedule, header layout, rekeying and Reed-Solomon details
 below describe legacy v1/v2 compatibility. PCV3-specific notes are labelled.
 New native encryption uses PCV3 with a separate format and credential schedule;

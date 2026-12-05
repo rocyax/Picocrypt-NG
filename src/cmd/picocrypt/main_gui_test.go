@@ -41,7 +41,7 @@ func TestFatalErrorDialogQuitsWhenDismissed(t *testing.T) {
 	app := test.NewApp()
 	t.Cleanup(app.Quit)
 
-	win := app.NewWindow("Picocrypt NG")
+	win := app.NewWindow("Picocrypt NG Paranoid")
 	closed := make(chan struct{}, 1)
 	d := newFatalErrorDialog(errors.New("startup failed"), win, func() {
 		closed <- struct{}{}

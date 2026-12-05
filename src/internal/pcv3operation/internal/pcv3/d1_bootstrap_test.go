@@ -17,7 +17,7 @@ import (
 )
 
 func TestD1BootstrapRejectsDecryptBeforeWrapTag(t *testing.T) {
-	outerKey := bytes.Repeat([]byte{0x61}, 32)
+	outerKey := bytes.Repeat([]byte{0x61}, 64)
 	raw, access := newD1BootstrapTestFixture(
 		t,
 		D1BootstrapFront,
@@ -108,7 +108,7 @@ func TestD1ForceBootstrapBinderRetainsCompleteSecretAndExactValidity(t *testing.
 	}
 
 	const bodyLength = uint64(4096)
-	outerKey := bytes.Repeat([]byte{0x6d}, 32)
+	outerKey := bytes.Repeat([]byte{0x6d}, 64)
 	tests := []struct {
 		name                string
 		mutate              func(*testing.T, []byte, *d1TestBootstrapCredentialAccess)
@@ -199,7 +199,7 @@ func TestD1ForceBootstrapBinderRetainsCompleteSecretAndExactValidity(t *testing.
 						)
 					}
 					retainedWithOuterKeys = binding.withOuterKeys
-					var gotOuterKey [32]byte
+					var gotOuterKey [64]byte
 					if err := binding.withOuterKeys(
 						context.Background(),
 						func(keys *pcv3credential.BorrowedD1OuterKeys) error {
@@ -243,7 +243,7 @@ func TestD1ForceBootstrapBinderRetainsCompleteSecretAndExactValidity(t *testing.
 				)
 			}
 			if strict.authenticated != nil {
-				var strictOuterKey [32]byte
+				var strictOuterKey [64]byte
 				if err := strict.authenticated.secret.withOuterKeys(
 					context.Background(),
 					func(keys *pcv3credential.BorrowedD1OuterKeys) error {
@@ -290,7 +290,7 @@ func TestD1ForceBootstrapBinderClosesEveryCallbackExit(t *testing.T) {
 				t,
 				D1BootstrapTail,
 				0x39,
-				bytes.Repeat([]byte{0x8e}, 32),
+				bytes.Repeat([]byte{0x8e}, 64),
 				8192,
 			)
 			candidate, err := parseD1Bootstrap(raw, D1BootstrapTail)
@@ -353,7 +353,7 @@ func TestD1ForceBootstrapBinderClosesPanicExit(t *testing.T) {
 		t,
 		D1BootstrapFront,
 		0x4a,
-		bytes.Repeat([]byte{0x9f}, 32),
+		bytes.Repeat([]byte{0x9f}, 64),
 		12_288,
 	)
 	candidate, err := parseD1Bootstrap(raw, D1BootstrapFront)
@@ -415,7 +415,7 @@ func TestD1ForceBootstrapBinderClosesPanicExit(t *testing.T) {
 }
 
 func TestD1BootstrapBindsPhysicalRole(t *testing.T) {
-	outerKey := bytes.Repeat([]byte{0x72}, 32)
+	outerKey := bytes.Repeat([]byte{0x72}, 64)
 	raw, frontAccess := newD1BootstrapTestFixture(
 		t,
 		D1BootstrapFront,
@@ -496,8 +496,8 @@ func newD1BootstrapTestFixture(
 	bodyLength uint64,
 ) ([]byte, *d1TestBootstrapCredentialAccess) {
 	t.Helper()
-	if len(outerKey) != 32 {
-		t.Fatal("TEST ONLY OuterKey must be 32 bytes")
+	if len(outerKey) != 64 {
+		t.Fatal("TEST ONLY OuterKey must be 64 bytes")
 	}
 	raw := make([]byte, d1BootstrapLength)
 	fillD1TestBytes(raw[0:16], seed)
@@ -513,10 +513,10 @@ func newD1BootstrapTestFixture(
 
 	var plaintext [d1OuterSecretLength]byte
 	defer pcv3crypto.SecureZero(plaintext[:])
-	copy(plaintext[0:32], outerKey)
-	binary.BigEndian.PutUint64(plaintext[32:40], bodyLength)
+	copy(plaintext[0:64], outerKey)
+	binary.BigEndian.PutUint64(plaintext[64:72], bodyLength)
 	if err := pcv3stream.PCV3WrapParanoid1(
-		raw[56:96],
+		raw[56:128],
 		plaintext[:],
 		access.keys.xChaCha20[:],
 		raw[16:40],
@@ -526,7 +526,7 @@ func newD1BootstrapTestFixture(
 		t.Fatalf("wrap TEST ONLY OuterSecret: %v", err)
 	}
 
-	if err := pcv3stream.PCV3WrapParanoid1(raw[96:128], d1TestInnerRoot(), access.keys.innerXChaCha20[:], raw[16:40], access.keys.innerSerpent[:], raw[40:56]); err != nil {
+	if err := pcv3stream.PCV3WrapParanoid1(raw[128:192], d1TestInnerRoot(), access.keys.innerXChaCha20[:], raw[16:40], access.keys.innerSerpent[:], raw[40:56]); err != nil {
 		t.Fatal(err)
 	}
 	replicaKey := independentD1OuterReplicaKey(t, outerKey, role)
@@ -534,7 +534,7 @@ func newD1BootstrapTestFixture(
 	replicaTag := independentD1HMAC(
 		replicaKey[:],
 		[]byte("Picocrypt-NG/PCV3/D1C/replica\x00"),
-		[]byte{0x01, 0x02, byte(role)},
+		[]byte{0x81, 0x02, byte(role)},
 		raw[:d1BootstrapPrefixLength],
 	)
 	copy(raw[d1BootstrapReplicaTagOffset:d1BootstrapWrapTagOffset], replicaTag[:])
@@ -556,12 +556,12 @@ func recomputeD1BootstrapWrapTag(
 	tag := independentD1HMAC(
 		wrapMAC,
 		[]byte("Picocrypt-NG/PCV3/D1C/outer/wrap\x00"),
-		[]byte{0x01, 0x02, byte(role)},
+		[]byte{0x81, 0x02, byte(role)},
 		raw[:d1BootstrapPrefixLength],
 		raw[d1BootstrapReplicaTagOffset:d1BootstrapWrapTagOffset],
 	)
 	copy(raw[d1BootstrapWrapTagOffset:d1BootstrapInnerWrapTagOffset], tag[:])
-	innerTag := independentD1HMAC(innerMAC, []byte("Picocrypt-NG/PCV3/D1C/inner/wrap\x00"), []byte{0x01, 0x02, byte(role)}, raw[:d1BootstrapPrefixLength], raw[d1BootstrapReplicaTagOffset:d1BootstrapWrapTagOffset])
+	innerTag := independentD1HMAC(innerMAC, []byte("Picocrypt-NG/PCV3/D1C/inner/wrap\x00"), []byte{0x81, 0x02, byte(role)}, raw[:d1BootstrapPrefixLength], raw[d1BootstrapReplicaTagOffset:d1BootstrapWrapTagOffset])
 	copy(raw[d1BootstrapInnerWrapTagOffset:], innerTag[:])
 	pcv3crypto.SecureZero(innerTag[:])
 	pcv3crypto.SecureZero(tag[:])
@@ -573,14 +573,14 @@ func independentD1OuterReplicaKey(
 	role D1BootstrapRole,
 ) [32]byte {
 	t.Helper()
-	rootSalt := sha3.Sum256([]byte("Picocrypt-NG/PCV3/D1C/outer/root\x00\x01\x02"))
-	prk, err := hkdf.Extract(sha3.New256, outerKey, rootSalt[:])
+	rootSalt := sha3.Sum512([]byte("Picocrypt-NG-Paranoid/PCV3/D1C/outer/root\x00\x81\x02"))
+	prk, err := hkdf.Extract(sha3.New512, outerKey, rootSalt[:])
 	if err != nil {
 		t.Fatalf("extract TEST ONLY OuterPRK: %v", err)
 	}
 	defer pcv3crypto.SecureZero(prk)
 	info := independentD1ScheduleInfo("outer/replica/mac", role)
-	key, err := hkdf.Expand(sha3.New256, prk, info, 32)
+	key, err := hkdf.Expand(sha3.New512, prk, info, 32)
 	if err != nil {
 		t.Fatalf("expand TEST ONLY replica key: %v", err)
 	}
@@ -591,7 +591,7 @@ func independentD1OuterReplicaKey(
 }
 
 func independentD1ScheduleInfo(label string, role D1BootstrapRole) string {
-	const domain = "Picocrypt-NG/PCV3/D1C/HKDF\x00"
+	const domain = "Picocrypt-NG-Paranoid/PCV3/D1C/HKDF\x00"
 	info := make([]byte, 0, len(domain)+9+len(label))
 	info = append(info, domain...)
 	var encoded [2]byte
@@ -599,7 +599,7 @@ func independentD1ScheduleInfo(label string, role D1BootstrapRole) string {
 	info = append(info, encoded[:]...)
 	binary.BigEndian.PutUint16(encoded[:], 0x0001)
 	info = append(info, encoded[:]...)
-	binary.BigEndian.PutUint16(encoded[:], 0x0102)
+	binary.BigEndian.PutUint16(encoded[:], 0x8102)
 	info = append(info, encoded[:]...)
 	info = append(info, byte(role))
 	binary.BigEndian.PutUint16(encoded[:], uint16(len(label)))
@@ -665,7 +665,7 @@ func assertD1ForceBootstrapBindingClosed(
 	if binding.bodyLength != 0 || binding.wrapVerified || binding.replicaVerified {
 		t.Fatalf("expired Force bootstrap binding retained state: %#v", binding)
 	}
-	var copied [32]byte
+	var copied [64]byte
 	if err := borrowed.CopyOuterKey(copied[:]); !ownerErrorHasCode(err, pcv3credential.OwnerErrorBorrowExpired) {
 		t.Fatalf("retained Force bootstrap borrow error = %T %v", err, err)
 	}
@@ -698,7 +698,7 @@ func TestD1BootstrapFormattingIsRedacted(t *testing.T) {
 		t,
 		D1BootstrapFront,
 		0x71,
-		bytes.Repeat([]byte{0xd4}, 32),
+		bytes.Repeat([]byte{0xd4}, 64),
 		1024,
 	)
 	candidate, err := parseD1Bootstrap(raw, D1BootstrapFront)

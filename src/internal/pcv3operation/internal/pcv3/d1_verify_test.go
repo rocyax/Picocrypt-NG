@@ -84,7 +84,7 @@ func TestVerifyD1RejectsAuthenticatedInconsistentOrNonIndependentPair(t *testing
 			case "iv":
 				tc.wrapSerpentIV = f.wrapSerpentIV
 			}
-			owner, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{outer}, 32), bytes.Repeat([]byte{inner}, 32), profile)
+			owner, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{outer}, 64), bytes.Repeat([]byte{inner}, 64), profile)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -166,7 +166,7 @@ func TestVerifyD1RejectsDamagedInnerPayloadAndFinalUnderAuthenticatedOuter(t *te
 	for _, final := range []bool{false, true} {
 		t.Run(map[bool]string{false: "payload", true: "final"}[final], func(t *testing.T) {
 			volume, front, tail, _ := newD1CCodecFixture(t, SuiteStandard)
-			owner, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{0x31}, 32), bytes.Repeat([]byte{0x72}, 32), pcv3credential.D1ProfileStandard)
+			owner, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{0x31}, 64), bytes.Repeat([]byte{0x72}, 64), pcv3credential.D1ProfileStandard)
 			if err != nil {
 				t.Fatal(err)
 			}

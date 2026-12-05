@@ -144,12 +144,11 @@ func composeD1OuterStage(
 		return nil, newD1OuterFailure(StageInputIO, err)
 	}
 
-	secrets, err := newD1CreationSecrets(ctx, seams.entropy, observe)
+	secrets, err := newD1CreationSecrets(ctx, request.normal.suite, seams.entropy, observe)
 	if err != nil {
 		return nil, err
 	}
 	defer secrets.close()
-	secrets.profile = pcv3credential.D1ProfileForSuite(credentialSuite(request.normal.suite))
 	buffered := bufio.NewWriterSize(stage.File(), 64<<10)
 	err = seams.credentials(
 		ctx,

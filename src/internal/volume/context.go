@@ -80,7 +80,7 @@ type EncryptRequest struct {
 
 	// Security options
 	Comments    string // Plaintext comments stored in header (NOT encrypted!)
-	Paranoid    bool   // Serpent-CTR + XChaCha20 and HMAC-SHA3; Normal/legacy also select 8 Argon2 passes
+	Paranoid    bool   // Select the Paranoid suite for the chosen volume format
 	ReedSolomon bool   // Enable Reed-Solomon error correction on payload (6% size overhead)
 	Deniability bool   // Create a legacy wrapper or, with PCV3, D1 (fixed strong KDF)
 	Compress    bool   // Use Deflate compression when creating zip archive

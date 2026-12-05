@@ -18,10 +18,10 @@ const (
 	credentialInputBytes        = 64
 	credentialInputNormalBytes  = credentialInputBytes
 	normalInputDomain           = "Picocrypt-NG/PCV3/credential/normal\x00"
-	outerInputDomain            = "Picocrypt-NG/PCV3/D1C/credential/full\x00"
+	outerInputDomain            = forkDomain + "D1C/credential/full\x00"
 	maxCredentialTranscript     = credentialTranscriptFixed +
 		maxPasswordBytes +
-		(maxKeyfiles * keyfileDigestBytes)
+		(maxKeyfiles * wideKeyBytes)
 )
 
 // TranscriptErrorCode identifies a public canonical-transcript failure.
@@ -62,6 +62,7 @@ func (err *TranscriptError) Error() string {
 // CanonicalTranscript owns one serialized complete-factor transcript. It must
 // not be copied or used concurrently.
 type CanonicalTranscript struct {
+	wide   bool
 	secret *pcsecret.Secret
 }
 
@@ -73,22 +74,35 @@ func (CanonicalTranscript) GoString() string {
 	return "pcv3credential.CanonicalTranscript([REDACTED])"
 }
 
-// NewCanonicalTranscript serializes one validated complete factor set.
+// NewCanonicalTranscript serializes the wide complete-factor transcript used
+// by fork D1 bootstraps before the hidden profile is known.
 func NewCanonicalTranscript(
 	factors *ValidatedFactors,
 ) (*CanonicalTranscript, error) {
-	return newCanonicalTranscript(factors, pcv3unicode.Canonicalize)
+	return canonicalTranscriptForSuite(factors, SuiteParanoid1)
+}
+
+func canonicalTranscriptForSuite(factors *ValidatedFactors, suite Suite) (*CanonicalTranscript, error) {
+	return serializeTranscript(factors, pcv3unicode.Canonicalize, suite == SuiteParanoid1)
 }
 
 func newCanonicalTranscript(
 	factors *ValidatedFactors,
 	canonicalize func([]byte) ([]byte, error),
 ) (*CanonicalTranscript, error) {
+	return serializeTranscript(factors, canonicalize, false)
+}
+
+func serializeTranscript(factors *ValidatedFactors, canonicalize func([]byte) ([]byte, error), wide bool) (*CanonicalTranscript, error) {
 	if canonicalize == nil {
 		return nil, newTranscriptError(TranscriptErrorInvalidFactors, 0, 0)
 	}
 
-	digests, err := canonicalTranscriptDigests(factors)
+	width := keyfileDigestBytes
+	if wide {
+		width = wideKeyBytes
+	}
+	digests, err := canonicalTranscriptDigests(factors, wide, width)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +147,7 @@ func newCanonicalTranscript(
 	}
 
 	passwordBytes := uint64(len(canonicalPassword))
-	digestBytes := uint64(len(digests)) * keyfileDigestBytes
+	digestBytes := uint64(len(digests)) * uint64(width)
 	if passwordBytes > ^uint64(0)-credentialTranscriptFixed {
 		return nil, newTranscriptError(
 			TranscriptErrorLength,
@@ -172,10 +186,10 @@ func newCanonicalTranscript(
 	binary.BigEndian.PutUint16(serialized[offset:offset+2], keyfileCount)
 	offset += 2
 	for i := range digests {
-		offset += copy(serialized[offset:], digests[i][:])
+		offset += copy(serialized[offset:], digests[i][:width])
 	}
 
-	return &CanonicalTranscript{secret: pcsecret.SecretFrom(serialized)}, nil
+	return &CanonicalTranscript{secret: pcsecret.SecretFrom(serialized), wide: wide}, nil
 }
 
 // Close clears the owned transcript. It is nil-safe and idempotent.
@@ -208,8 +222,12 @@ func NewCredentialInputNormal(
 ) (*CredentialInputNormal, error) {
 	var input *CredentialInputNormal
 	err := consumeCanonicalTranscript(transcript, func(serialized []byte) error {
+		domain := normalInputDomain
+		if transcript.wide {
+			domain = forkDomain + "credential/normal\x00"
+		}
 		input = &CredentialInputNormal{
-			secret: credentialInputDigest(normalInputDomain, serialized),
+			secret: credentialInputDigest(domain, serialized),
 		}
 		return nil
 	})
@@ -269,6 +287,9 @@ func (*CredentialInputOuter) GoString() string {
 func NewD1CredentialInput(transcript *CanonicalTranscript) (*CredentialInputOuter, error) {
 	var outer *CredentialInputOuter
 	err := consumeCanonicalTranscript(transcript, func(serialized []byte) error {
+		if !transcript.wide {
+			return newTranscriptError(TranscriptErrorInvalidFactors, 0, 0)
+		}
 		secret := credentialInputDigest(outerInputDomain, serialized)
 		state := &credentialInputBorrowState{input: secret.Bytes(), active: true}
 		state.idle = sync.NewCond(&state.mu)
@@ -433,8 +454,8 @@ func (state *credentialInputBorrowState) expire() {
 }
 
 func canonicalTranscriptDigests(
-	factors *ValidatedFactors,
-) ([][keyfileDigestBytes]byte, error) {
+	factors *ValidatedFactors, wide bool, width int,
+) ([][wideKeyBytes]byte, error) {
 	if factors == nil {
 		return nil, newTranscriptError(TranscriptErrorInvalidFactors, 0, 0)
 	}
@@ -498,7 +519,7 @@ func canonicalTranscriptDigests(
 		)
 	}
 
-	digests := make([][keyfileDigestBytes]byte, keyfileCount)
+	digests := make([][wideKeyBytes]byte, keyfileCount)
 	transferred := false
 	defer func() {
 		if !transferred {
@@ -506,15 +527,18 @@ func canonicalTranscriptDigests(
 		}
 	}()
 	for i := range factors.descriptors {
-		if factors.descriptors[i].digest == nil ||
-			factors.descriptors[i].digest.Len() != keyfileDigestBytes {
+		digest := factors.descriptors[i].digest
+		if wide {
+			digest = factors.descriptors[i].wideDigest
+		}
+		if digest == nil || digest.Len() != width {
 			return nil, newTranscriptError(
 				TranscriptErrorInvalidFactors,
 				0,
 				uint64(keyfileCount),
 			)
 		}
-		copy(digests[i][:], factors.descriptors[i].digest.Bytes())
+		copy(digests[i][:], digest.Bytes())
 	}
 
 	if factors.keyfileMode == KeyfileModeUnordered {
@@ -530,7 +554,7 @@ func canonicalTranscriptDigests(
 		return digests, nil
 	}
 
-	sorted := make([][keyfileDigestBytes]byte, len(digests))
+	sorted := make([][wideKeyBytes]byte, len(digests))
 	copy(sorted, digests)
 	defer clearTranscriptDigests(sorted)
 	sortTranscriptDigests(sorted)
@@ -545,14 +569,14 @@ func canonicalTranscriptDigests(
 	return digests, nil
 }
 
-func sortTranscriptDigests(digests [][keyfileDigestBytes]byte) {
+func sortTranscriptDigests(digests [][wideKeyBytes]byte) {
 	sort.Slice(digests, func(i, j int) bool {
 		return bytes.Compare(digests[i][:], digests[j][:]) < 0
 	})
 }
 
 func hasDuplicateTranscriptDigest(
-	digests [][keyfileDigestBytes]byte,
+	digests [][wideKeyBytes]byte,
 ) bool {
 	for i := 1; i < len(digests); i++ {
 		if digests[i] == digests[i-1] {
@@ -562,7 +586,7 @@ func hasDuplicateTranscriptDigest(
 	return false
 }
 
-func clearTranscriptDigests(digests [][keyfileDigestBytes]byte) {
+func clearTranscriptDigests(digests [][wideKeyBytes]byte) {
 	for i := range digests {
 		pcsecret.SecureZero(digests[i][:])
 	}

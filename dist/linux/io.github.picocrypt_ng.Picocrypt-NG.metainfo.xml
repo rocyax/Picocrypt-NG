@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>io.github.picocrypt_ng.Picocrypt-NG</id>
-  <name>Picocrypt NG</name>
+  <name>Picocrypt NG Paranoid</name>
   <summary>A very small, very simple, yet very secure encryption tool</summary>
   <developer id="io.github.picocrypt_ng">
     <name>Picocrypt NG developers</name>
   </developer>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0</project_license>
-  <url type="homepage">https://github.com/Picocrypt-NG/Picocrypt-NG</url>
-  <url type="vcs-browser">https://github.com/Picocrypt-NG/Picocrypt-NG</url>
-  <url type="bugtracker">https://github.com/Picocrypt-NG/Picocrypt-NG/issues</url>
+  <url type="homepage">https://github.com/rocyax/Picocrypt-NG</url>
+  <url type="vcs-browser">https://github.com/rocyax/Picocrypt-NG</url>
+  <url type="bugtracker">https://github.com/rocyax/Picocrypt-NG/issues</url>
   <content_rating type="oars-1.1"/>
   <description>
-    <p>Picocrypt NG is a small, simple, yet very secure file encryption tool.
+    <p>Picocrypt NG Paranoid encrypts files locally.
     It uses XChaCha20 for encryption and Argon2id for key derivation, with
-    optional cascaded Serpent encryption in paranoid mode.</p>
+    AES-256 + XChaCha20 in Paranoid mode.</p>
     <p>Features include Reed-Solomon error correction for data recovery,
     keyfile support, volume splitting, and a full command-line interface
     for scripting and automation.</p>

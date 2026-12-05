@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">Picocrypt-NG</string>
+    <string name="app_name" translatable="false">Picocrypt NG Paranoid</string>
     
     <!-- File Card -->
     <string name="choose_file">Choose a file</string>

@@ -5,15 +5,13 @@
 """TEST ONLY independent PCV3 Normal and D1C encoder.
 
 No Picocrypt NG code or existing volume bytes are imported. Three sequential
-1-GiB Argon2id calls produce the unchanged short fixtures and D1C composition
+1-GiB Argon2id calls produce the short fork fixtures and D1C composition
 vectors. Identical public credential/salt derivations are cached across suites
-and vectors. Requires the system libgcrypt for Serpent.
+and vectors. PyCryptodome supplies AES and XChaCha20.
 Run: uv run generate.py OUTPUT_DIRECTORY (directory must not exist).
 Deterministic keys/passwords here are public fixtures, never operational keys.
 """
 
-import ctypes
-import ctypes.util
 import hashlib
 import hmac
 import json
@@ -23,10 +21,12 @@ import sys
 from functools import cache
 
 from argon2.low_level import Type, hash_secret_raw
-from Crypto.Cipher import ChaCha20
+from Crypto.Cipher import AES, ChaCha20
 from zfec import Encoder
 
 D = b"Picocrypt-NG/PCV3/"
+F = b"Picocrypt-NG-Paranoid/PCV3/"
+PARANOID = 0x8002
 CHUNK = 1048576
 
 
@@ -46,20 +46,24 @@ def literal(label, size):
     return hashlib.shake_256(b"TEST ONLY independent D1/" + label.encode()).digest(size)
 
 
-def mac(key, *parts, suite=2):
+def mac(key, *parts, suite=PARANOID):
     data = b"".join(parts)
     if suite == 1:
         return hashlib.blake2b(data, key=key, digest_size=64).digest()
     return hmac.new(key, data, hashlib.sha3_512).digest()
 
 
+def profile_for(suite):
+    return 0x8102 if suite == PARANOID else 0x0101
+
+
 def extract(secret, salt):
-    return hmac.new(salt, secret, hashlib.sha3_256).digest()
+    return hmac.digest(salt, secret, "sha3_512" if len(secret) == 64 else "sha3_256")
 
 
-def expand(prk, label, role=255, size=32, suite=2, profile=None):
+def expand(prk, label, role=255, size=32, suite=PARANOID, profile=None):
     info = (
-        D
+        (F if suite == PARANOID or profile is not None else D)
         + (b"HKDF\0" if profile is None else b"D1C/HKDF\0")
         + u16(3)
         + u16(1)
@@ -68,59 +72,19 @@ def expand(prk, label, role=255, size=32, suite=2, profile=None):
         + u16(len(label))
         + label.encode()
     )
-    return hmac.new(prk, info + b"\x01", hashlib.sha3_256).digest()[:size]
-
-
-gcrypt = ctypes.CDLL(ctypes.util.find_library("gcrypt"))
-gcrypt.gcry_check_version.restype = ctypes.c_char_p
-gcrypt.gcry_check_version.argtypes = [ctypes.c_char_p]
-GCRYPT_VERSION = gcrypt.gcry_check_version(None).decode()
-gcrypt.gcry_cipher_map_name.argtypes = [ctypes.c_char_p]
-gcrypt.gcry_cipher_map_name.restype = ctypes.c_int
-gcrypt.gcry_cipher_open.argtypes = [
-    ctypes.POINTER(ctypes.c_void_p),
-    ctypes.c_int,
-    ctypes.c_int,
-    ctypes.c_uint,
-]
-gcrypt.gcry_cipher_setkey.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
-gcrypt.gcry_cipher_setctr.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
-gcrypt.gcry_cipher_encrypt.argtypes = [
-    ctypes.c_void_p,
-    ctypes.c_void_p,
-    ctypes.c_size_t,
-    ctypes.c_void_p,
-    ctypes.c_size_t,
-]
-gcrypt.gcry_cipher_close.argtypes = [ctypes.c_void_p]
-
-
-def serpent_ctr(data, key, iv):
-    handle = ctypes.c_void_p()
-
-    def check(code):
-        if code:
-            raise RuntimeError(f"libgcrypt error {code}")
-
-    check(
-        gcrypt.gcry_cipher_open(
-            ctypes.byref(handle), gcrypt.gcry_cipher_map_name(b"SERPENT256"), 6, 0
-        )
-    )
-    try:
-        check(gcrypt.gcry_cipher_setkey(handle, key, len(key)))
-        check(gcrypt.gcry_cipher_setctr(handle, iv, len(iv)))
-        output = ctypes.create_string_buffer(len(data))
-        check(gcrypt.gcry_cipher_encrypt(handle, output, len(data), data, len(data)))
-        return output.raw
-    finally:
-        gcrypt.gcry_cipher_close(handle)
+    if label.endswith("/aes256-derive"):
+        size = 64
+    return hmac.digest(prk, info + b"\x01", "sha3_512" if len(prk)==64 else "sha3_256")[:size]
 
 
 def wrap(data, xkey, nonce, skey=None, iv=None):
-    if skey is not None:
-        data = serpent_ctr(data, skey, iv)
-    return ChaCha20.new(key=xkey, nonce=nonce).encrypt(data)
+    data = ChaCha20.new(key=xkey, nonce=nonce).encrypt(data)
+    if skey is None:
+        return data
+    def subkey(label):
+        return hmac.digest(skey, b"Picocrypt NG Paranoid/v1/" + label + b"\x01", "sha3_512")
+    aes = AES.new(subkey(b"AES-256-CTR")[:32], AES.MODE_CTR, nonce=b"", initial_value=iv)
+    return aes.encrypt(data)
 
 
 def rs(data, k, n):
@@ -135,27 +99,29 @@ def rs(data, k, n):
 @cache
 def kdf(value, salt):
     print("Argon2id fixed test profile (distinct credential/salt pair)", flush=True)
-    return hash_secret_raw(value, salt, 8, 1048576, 8, 32, Type.ID, version=19)
+    return hash_secret_raw(value, salt, 8, 1048576, 8, 64, Type.ID, version=19)
 
 
-def make_normal(normal_input, plaintext, suite=2, inner_root=None, payload_rs=False):
+def make_normal(normal_input, plaintext, suite=PARANOID, inner_root=None, payload_rs=False):
     salt = literal("inner salt", 16)
     volume_id = literal("volume id", 32)
-    volume_key = literal("volume key", 32)
+    volume_key = literal("volume key", 64 if suite == PARANOID else 32)
     if inner_root is None:
         credential_root = kdf(normal_input, salt)
     else:
         credential_root = extract(
             inner_root,
-            hashlib.sha3_256(D + b"D1C/inner/root\0" + u16(0x0100 + suite)).digest(),
+            hashlib.sha3_512(F + b"D1C/inner/root\0" + u16(profile_for(suite))).digest(),
         )
+        if suite == 1:
+            credential_root = credential_root[:32]
     credential_prk = extract(credential_root, volume_id)
     volume_prk = extract(volume_key, volume_id)
     xprefix = literal("inner nonce", 16)
-    sprefix = literal("inner iv", 8) if suite == 2 else bytes(8)
+    sprefix = literal("inner iv", 8) if suite == PARANOID else bytes(8)
     flags = (0 if inner_root is None else 2) | int(payload_rs)
     record_count = (len(plaintext) + CHUNK - 1) // CHUNK
-    profile_id = suite if inner_root is None else 3
+    profile_id = (2 if suite == PARANOID else 1) if inner_root is None else 3
     core = b"PCV\0" + u16(3) + u16(1) + u16(suite) + u16(flags) + u32(1112)
     core += (
         volume_id
@@ -172,14 +138,14 @@ def make_normal(normal_input, plaintext, suite=2, inner_root=None, payload_rs=Fa
     def capsule(role):
         nonce, iv = (
             literal(f"inner wrap nonce {role}", 24),
-            literal(f"inner wrap iv {role}", 16) if suite == 2 else bytes(16),
+            literal(f"inner wrap iv {role}", 16) if suite == PARANOID else bytes(16),
         )
         encrypted = wrap(
             volume_key,
             expand(credential_prk, "credential/wrap/xchacha20", role, suite=suite),
             nonce,
-            expand(credential_prk, "credential/wrap/serpent", role, suite=suite)
-            if suite == 2
+            expand(credential_prk, "credential/wrap/aes256-derive", role, suite=suite)
+            if suite == PARANOID
             else None,
             iv,
         )
@@ -207,7 +173,8 @@ def make_normal(normal_input, plaintext, suite=2, inner_root=None, payload_rs=Fa
             replica,
             suite=suite,
         )
-        return rs(core + prefix + replica + tag, 64, 192)
+        decoded = core + prefix + replica + tag
+        return rs(decoded[:256],64,192) + rs(decoded[256:],len(decoded)-256,192)
 
     metadata = b"PCVM" + u16(1) + u16(1) + bytes(8)
     metadata += mac(
@@ -227,8 +194,8 @@ def make_normal(normal_input, plaintext, suite=2, inner_root=None, payload_rs=Fa
                 data,
                 expand(volume_prk, "volume/payload/xchacha20", suite=suite),
                 xprefix + u64(index),
-                expand(volume_prk, "volume/payload/serpent", suite=suite)
-                if suite == 2
+                expand(volume_prk, "volume/payload/aes256-derive", suite=suite)
+                if suite == PARANOID
                 else None,
                 sprefix + u64(index << 16),
             )
@@ -249,14 +216,14 @@ def make_normal(normal_input, plaintext, suite=2, inner_root=None, payload_rs=Fa
 
 
 def make_d1(outer_input, plaintext, suite, payload_rs=False):
-    profile = 0x0100 + suite
-    inner_root = literal("inner credential root", 32)
+    profile = profile_for(suite)
+    inner_root = literal("inner credential root", 64)
     inner = make_normal(
         None, plaintext, suite=suite, inner_root=inner_root, payload_rs=payload_rs
     )
-    outer_key = literal("outer key", 32)
+    outer_key = literal("outer key", 64)
     outer_prk = extract(
-        outer_key, hashlib.sha3_256(D + b"D1C/outer/root\0" + u16(profile)).digest()
+        outer_key, hashlib.sha3_512(F + b"D1C/outer/root\0" + u16(profile)).digest()
     )
 
     def outer_expand(prk, label, role=255, size=32):
@@ -273,8 +240,8 @@ def make_d1(outer_input, plaintext, suite, payload_rs=False):
                 outer_expand(outer_prk, "outer/payload/xchacha20"),
                 outer_expand(outer_prk, "outer/payload/xnonce-prefix", size=16)
                 + u64(index),
-                outer_expand(outer_prk, "outer/payload/serpent") if suite == 2 else None,
-                outer_expand(outer_prk, "outer/payload/serpent-prefix", size=8)
+                outer_expand(outer_prk, "outer/payload/aes256-derive") if suite == PARANOID else None,
+                outer_expand(outer_prk, "outer/payload/aes256-iv-prefix", size=8)
                 + u64(index << 16),
             )
         body += data + mac(
@@ -299,18 +266,18 @@ def make_d1(outer_input, plaintext, suite, payload_rs=False):
             outer_key + u64(len(body)),
             outer_expand(prk, "outer/wrap/xchacha20", role),
             nonce,
-            outer_expand(prk, "outer/wrap/serpent", role) if suite == 2 else None,
+            outer_expand(prk, "outer/wrap/aes256-derive", role) if suite == PARANOID else None,
             iv,
         )
         encrypted_inner = wrap(
             inner_root,
             outer_expand(prk, "inner/wrap/xchacha20", role),
             nonce,
-            outer_expand(prk, "inner/wrap/serpent", role) if suite == 2 else None,
+            outer_expand(prk, "inner/wrap/aes256-derive", role) if suite == PARANOID else None,
             iv,
         )
         prefix = salt + nonce + iv + encrypted + encrypted_inner
-        assert len(prefix) == 128
+        assert len(prefix) == 192
         replica = mac(
             outer_expand(outer_prk, "outer/replica/mac", role),
             D + b"D1C/replica\0",
@@ -338,7 +305,7 @@ def make_d1(outer_input, plaintext, suite, payload_rs=False):
             suite=suite,
         )
         bootstrap = prefix + replica + tag + inner_tag
-        assert len(bootstrap) == 320
+        assert len(bootstrap) == 384
         bootstraps.append(bootstrap)
     return bootstraps[0] + body + bootstraps[1]
 
@@ -351,12 +318,12 @@ def main():
     plaintext = b"Independent PCV3 D1 complete container. TEST ONLY.\n"
     transcript = bytes([1, 3, 1, 0]) + u32(len(password)) + password + u16(2)
     transcript += b"".join(
-        hashlib.sha3_256(D + b"keyfile\0" + f).digest() for f in factors
+        hashlib.sha3_512(F + b"keyfile\0" + f).digest() for f in factors
     )
-    normal_input = hashlib.sha3_512(D + b"credential/normal\0" + transcript).digest()
-    outer_input = hashlib.sha3_512(D + b"D1C/credential/full\0" + transcript).digest()
+    normal_input = hashlib.sha3_512(F + b"credential/normal\0" + transcript).digest()
+    outer_input = hashlib.sha3_512(F + b"D1C/credential/full\0" + transcript).digest()
     normal = make_normal(normal_input, plaintext)
-    d1 = make_d1(outer_input, plaintext, suite=2)
+    d1 = make_d1(outer_input, plaintext, suite=PARANOID)
     standard = make_d1(outer_input, plaintext, suite=1)
     files = {
         "normal.pcv": normal,
@@ -370,11 +337,11 @@ def main():
     composition = []
     for name, suite, length, payload_rs in [
         ("d1-empty-standard.pcv", 1, 0, False),
-        ("d1-exact-mib-paranoid.pcv", 2, 1048576, False),
+        ("d1-exact-mib-paranoid.pcv", PARANOID, 1048576, False),
         ("d1-multi-standard.pcv", 1, 1048641, False),
-        ("d1-multi-paranoid.pcv", 2, 1048641, False),
+        ("d1-multi-paranoid.pcv", PARANOID, 1048641, False),
         ("d1-multi-rs-standard.pcv", 1, 1048641, True),
-        ("d1-multi-rs-paranoid.pcv", 2, 1048641, True),
+        ("d1-multi-rs-paranoid.pcv", PARANOID, 1048641, True),
         ("d1-outer-exact-standard.pcv", 1, 1046216, False),
     ]:
         source = bytes((index * 29 + 7) % 256 for index in range(length))
@@ -403,9 +370,9 @@ def main():
             ("outer iv 1", 16),
             ("inner salt", 16),
             ("volume id", 32),
-            ("volume key", 32),
-            ("outer key", 32),
-            ("inner credential root", 32),
+            ("volume key", 64),
+            ("outer key", 64),
+            ("inner credential root", 64),
             ("inner nonce", 16),
             ("inner iv", 8),
             ("inner wrap nonce 0", 24),
@@ -420,19 +387,18 @@ def main():
         "generator_sha256": hashlib.sha256(
             pathlib.Path(__file__).read_bytes()
         ).hexdigest(),
-        "libgcrypt_version": GCRYPT_VERSION,
         "kdf": {
             "algorithm": "Argon2id",
             "version": 19,
             "time": 8,
             "memory_kib": 1048576,
             "parallelism": 8,
-            "output_bytes": 32,
+            "output_bytes": 64,
         },
         "credential_mode": "password-and-keyfiles",
         "keyfile_mode": "ordered",
-        "d1_profiles": {"standard": 0x0101, "paranoid": 0x0102},
-        "d1_bootstrap_bytes": 320,
+        "d1_profiles": {"standard": 0x0101, "paranoid": 0x8102},
+        "d1_bootstrap_bytes": 384,
         "composition": composition,
         "files": {},
     }

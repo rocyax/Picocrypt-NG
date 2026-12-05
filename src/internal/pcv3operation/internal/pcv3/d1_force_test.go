@@ -16,7 +16,7 @@ import (
 
 func TestD1ForceCandidatesBootstrapBinderPreservesPolicyEvidenceAndSecretScope(t *testing.T) {
 	const bodyLength = uint64(4096)
-	outerKey := bytes.Repeat([]byte{0x2f}, 32)
+	outerKey := bytes.Repeat([]byte{0x2f}, 64)
 	defer pcv3crypto.SecureZero(outerKey)
 	tests := []struct {
 		name     string
@@ -72,7 +72,7 @@ func TestD1ForceCandidatesBootstrapBinderPreservesPolicyEvidenceAndSecretScope(t
 						candidate.replicaVerified != test.evidence.replicaVerified {
 						return errors.New("D1 Force bridge lost role, body length, or named bootstrap evidence")
 					}
-					var gotOuterKey [32]byte
+					var gotOuterKey [64]byte
 					defer pcv3crypto.SecureZero(gotOuterKey[:])
 					if borrowErr := candidate.withOuterKeys(
 						context.Background(),
@@ -113,7 +113,7 @@ func TestD1ForceCandidatesBootstrapBinderPreservesPolicyEvidenceAndSecretScope(t
 					retained.replicaVerified,
 				)
 			}
-			var postScopeKey [32]byte
+			var postScopeKey [64]byte
 			if err := borrowed.CopyOuterKey(postScopeKey[:]); err == nil {
 				pcv3crypto.SecureZero(postScopeKey[:])
 				t.Fatal("borrowed D1 Force OuterKey survived the binder callback")

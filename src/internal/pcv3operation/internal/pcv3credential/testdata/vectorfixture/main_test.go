@@ -20,7 +20,7 @@ const (
 	testInputPath       = "../vector_fixture_input.json"
 	testSourcePath      = "main.go"
 	testGoSumPath       = "../../../../../../go.sum"
-	testXCryptoChecksum = "h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw="
+	testXCryptoChecksum = "h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c="
 )
 
 func mustDecodeHex(t *testing.T, value string) []byte {
@@ -566,7 +566,7 @@ func TestLiteralCredentialInputKAT(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := hex.EncodeToString(normalCredentialInput(
-				mustDecodeHex(t, test.transcript),
+				mustDecodeHex(t, test.transcript), normalDomain,
 			))
 			if got != test.want {
 				t.Fatalf("CredentialInputNormal = %s; want %s", got, test.want)
@@ -602,12 +602,12 @@ func TestLiteralProfileTableKAT(t *testing.T) {
 			volumeKeyHex: "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
 		},
 		{
-			id: "paranoid-1", profileID: 2, suiteID: 2, argonVersion: 0x13,
-			time: 8, memoryKiB: 1048576, parallelism: 8, outputBytes: 32,
+			id: "paranoid-1", profileID: 2, suiteID: 0x8002, argonVersion: 0x13,
+			time: 8, memoryKiB: 1048576, parallelism: 8, outputBytes: 64,
 			saltHex:      "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
 			credentialID: "combined-unordered", scheduleCount: 12,
 			volumeIDHex:  "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
-			volumeKeyHex: "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+			volumeKeyHex: "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
 		},
 	}
 	if len(input.Profiles) != len(want) {
@@ -659,9 +659,9 @@ func TestLiteralInfoEncodingKAT(t *testing.T) {
 		{
 			name: "paranoid non-replica payload serpent",
 			row: scheduleInput{
-				SuiteID: 2, Role: 0xff, Label: "volume/payload/serpent",
+				SuiteID: 0x8002, Role: 0xff, Label: "volume/payload/aes256-derive",
 			},
-			want: "5069636f63727970742d4e472f504356332f484b444600000300010002ff0016766f6c756d652f7061796c6f61642f73657270656e74",
+			want: "5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff001c766f6c756d652f7061796c6f61642f6165733235362d646572697665",
 		},
 	}
 	for _, test := range tests {
@@ -691,7 +691,7 @@ func TestLiteralRootSeparationKAT(t *testing.T) {
 		"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
 	)
 	result, err := deriveProfile(1, profileInput{
-		ID:           "literal-root-separation",
+		ID: "literal-root-separation", OutputBytes: 32,
 		VolumeIDHex:  hex.EncodeToString(volumeID),
 		VolumeKeyHex: hex.EncodeToString(volumeKey),
 	}, "", credentialRoot)
@@ -728,18 +728,18 @@ func TestLiteralScheduleRowsKAT(t *testing.T) {
 			"volume-payload-mac|volume-prk|1|255|volume/payload/mac|32",
 		},
 		{
-			"credential-wrap-xchacha20-primary|credential-prk|2|0|credential/wrap/xchacha20|32",
-			"credential-wrap-xchacha20-backup|credential-prk|2|1|credential/wrap/xchacha20|32",
-			"credential-wrap-serpent-primary|credential-prk|2|0|credential/wrap/serpent|32",
-			"credential-wrap-serpent-backup|credential-prk|2|1|credential/wrap/serpent|32",
-			"credential-wrap-mac-primary|credential-prk|2|0|credential/wrap/mac|32",
-			"credential-wrap-mac-backup|credential-prk|2|1|credential/wrap/mac|32",
-			"volume-replica-mac-primary|volume-prk|2|0|volume/replica/mac|32",
-			"volume-replica-mac-backup|volume-prk|2|1|volume/replica/mac|32",
-			"volume-metadata-mac|volume-prk|2|255|volume/metadata/mac|32",
-			"volume-payload-xchacha20|volume-prk|2|255|volume/payload/xchacha20|32",
-			"volume-payload-serpent|volume-prk|2|255|volume/payload/serpent|32",
-			"volume-payload-mac|volume-prk|2|255|volume/payload/mac|32",
+			"credential-wrap-xchacha20-primary|credential-prk|32770|0|credential/wrap/xchacha20|32",
+			"credential-wrap-xchacha20-backup|credential-prk|32770|1|credential/wrap/xchacha20|32",
+			"credential-wrap-serpent-primary|credential-prk|32770|0|credential/wrap/aes256-derive|64",
+			"credential-wrap-serpent-backup|credential-prk|32770|1|credential/wrap/aes256-derive|64",
+			"credential-wrap-mac-primary|credential-prk|32770|0|credential/wrap/mac|32",
+			"credential-wrap-mac-backup|credential-prk|32770|1|credential/wrap/mac|32",
+			"volume-replica-mac-primary|volume-prk|32770|0|volume/replica/mac|32",
+			"volume-replica-mac-backup|volume-prk|32770|1|volume/replica/mac|32",
+			"volume-metadata-mac|volume-prk|32770|255|volume/metadata/mac|32",
+			"volume-payload-xchacha20|volume-prk|32770|255|volume/payload/xchacha20|32",
+			"volume-payload-serpent|volume-prk|32770|255|volume/payload/aes256-derive|64",
+			"volume-payload-mac|volume-prk|32770|255|volume/payload/mac|32",
 		},
 	}
 	for profileIndex, expectedRows := range wantRows {
@@ -806,19 +806,19 @@ func TestLiteralScheduleRowsKAT(t *testing.T) {
 			name: "paranoid credential serpent primary",
 			schedule: scheduleInput{
 				ID: "paranoid-credential-serpent-primary", Root: "credential-prk",
-				SuiteID: 2, Role: 0, Label: "credential/wrap/serpent", OutputBytes: 32,
+				SuiteID: 0x8002, Role: 0, Label: "credential/wrap/aes256-derive", OutputBytes: 64,
 			},
-			wantInfo:   "5069636f63727970742d4e472f504356332f484b44460000030001000200001763726564656e7469616c2f777261702f73657270656e74",
-			wantOutput: "7d59a7ab58dbf98fb7935c02d99c874c5ad7574da070f27ae488cef16fd7e8df",
+			wantInfo:   "5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800200001d63726564656e7469616c2f777261702f6165733235362d646572697665",
+			wantOutput: "08df3ce7b5e97aeba93696d506b2d33d5cc55658d19d8fd9e757ab2c389e53bb346e1a1f533a74f52e407960ab0322fca50632042c4b85f8bab0cba3d0fd449d",
 		},
 		{
 			name: "paranoid volume payload serpent",
 			schedule: scheduleInput{
 				ID: "paranoid-volume-payload-serpent", Root: "volume-prk",
-				SuiteID: 2, Role: 0xff, Label: "volume/payload/serpent", OutputBytes: 32,
+				SuiteID: 0x8002, Role: 0xff, Label: "volume/payload/aes256-derive", OutputBytes: 64,
 			},
-			wantInfo:   "5069636f63727970742d4e472f504356332f484b444600000300010002ff0016766f6c756d652f7061796c6f61642f73657270656e74",
-			wantOutput: "362fea5e0df95cb4764075a888fc9f4fb422d867c9a997a51e9dcf1451160c86",
+			wantInfo:   "5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff001c766f6c756d652f7061796c6f61642f6165733235362d646572697665",
+			wantOutput: "a569e0e8876f2bb6e792c00d188c735ae317662ec49f92d03b104b6dc07be62feaa1cb8f67c05add104abfb93cc928913675a107dd0546c52b6502b361737e22",
 		},
 	}
 	schedule := make([]scheduleInput, len(tests))
@@ -882,7 +882,7 @@ func TestLiteralInputValidation(t *testing.T) {
 				transcript := mustDecodeHex(t, input.CredentialCases[0].TranscriptHex)
 				transcript[8] = 'D'
 				input.CredentialCases[0].TranscriptHex = hex.EncodeToString(transcript)
-				input.CredentialCases[0].NormalInputHex = hex.EncodeToString(normalCredentialInput(transcript))
+				input.CredentialCases[0].NormalInputHex = hex.EncodeToString(normalCredentialInput(transcript, normalDomain))
 			},
 			wantErr: "credential case 0 literal mismatch",
 		},
@@ -1030,7 +1030,7 @@ func TestGenerateHarness(t *testing.T) {
 			inputHex: hex.EncodeToString(credentialInput),
 			saltHex:  hex.EncodeToString(salt),
 		})
-		return fakeArgonRoot(byte(len(calls))), nil
+		return bytes.Repeat([]byte{byte(len(calls))}, int(profile.OutputBytes)), nil
 	}
 
 	value, err := generateFixture(input, provenance, derive)
@@ -1046,8 +1046,8 @@ func TestGenerateHarness(t *testing.T) {
 		},
 		{
 			id: "paranoid-1", time: 8, memoryKiB: 1048576,
-			parallelism: 8, outputBytes: 32,
-			inputHex: "5089ee8f6c1fcce5338e0fb2054b8ec9d461d5d5987627d866329e8bc6eb07965af1a1fdd1c3f89c92838ac6e0080629eacf5935decdaff29301678550085544",
+			parallelism: 8, outputBytes: 64,
+			inputHex: "9fd7b0de27ec4a8ed9dab26292bd6e3febc8f26cc0a503eec5a9ea06050acc659ee728daa33bfcdd1ab6ae3f67411ceb3563eab6f5fe09147c482279e9ac89bb",
 			saltHex:  "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
 		},
 	}
@@ -1130,12 +1130,12 @@ func TestGenerateHarness(t *testing.T) {
 			"--go-sum", testGoSumPath,
 			"--output", output,
 		}, &stdout, func(
-			profileInput,
-			[]byte,
-			[]byte,
+			profile profileInput,
+			_ []byte,
+			_ []byte,
 		) ([]byte, error) {
 			argonCalls++
-			return fakeArgonRoot(byte(argonCalls)), nil
+			return bytes.Repeat([]byte{byte(argonCalls)}, int(profile.OutputBytes)), nil
 		})
 		if err != nil {
 			t.Fatalf("generate canonical fixture: %v", err)

@@ -28,6 +28,7 @@ func TestWriteProductionKDFNormalAndD1PublishReadableVolumes(t *testing.T) {
 		readMode Mode
 	}{
 		{"normal", WriteModeNormal, pcv3.SuiteStandard, ModeReadNormal},
+		{"normal-paranoid", WriteModeNormal, pcv3.SuiteParanoid, ModeReadNormal},
 		{"d1-standard", WriteModeD1, pcv3.SuiteStandard, ModeReadD1},
 		{"d1-paranoid", WriteModeD1, pcv3.SuiteParanoid, ModeReadD1},
 	} {
@@ -71,10 +72,18 @@ func TestWriteProductionKDFNormalAndD1PublishReadableVolumes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			info, err := encrypted.Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			predicted, err := WriteCiphertextLength(test.mode, uint64(len(plaintext)), 0, false)
+			if err != nil || predicted != uint64(info.Size()) {
+				t.Fatalf("predicted ciphertext size %d (err=%v), published %d", predicted, err, info.Size())
+			}
 			recovered := filepath.Join(directory, "recovered")
 			read := runWithSeamsAndOptions(context.Background(), &Request{Mode: test.readMode, Source: encrypted, Target: recovered, Factors: factors()}, operationSeams{admitter: &operationTestAdmitter{grant: true}}, ExecutionOptions{LinuxDesktopCleanup: true})
 			if read.CompletionClass() != CompletionClean {
-				t.Fatalf("read result=%v", read)
+				t.Fatalf("read result=%v stage=%v code=%v diagnostic=%v", read, read.Stage(), read.Code(), read.Diagnostic())
 			}
 			requireOperationFileBytes(t, recovered, plaintext)
 			requireOperationFileBytes(t, sourcePath, pinnedBytes)

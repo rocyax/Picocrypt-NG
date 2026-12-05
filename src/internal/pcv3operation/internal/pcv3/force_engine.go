@@ -127,11 +127,11 @@ func (borrower *sessionVolumeKeyBorrower) withKey(
 ) error {
 	if borrower == nil || borrower.session == nil || borrower.candidate == nil ||
 		ctx == nil || callback == nil || request.Role != pcv3credential.KeyRoleNotReplica ||
-		request.OutputBytes != 32 {
+		request.OutputBytes != normalKeyBytes(request.Label) {
 		return errInvalidForceAnalysis
 	}
-	var key [32]byte
-	defer pcv3crypto.SecureZero(key[:])
+	key := make([]byte, request.OutputBytes)
+	defer pcv3crypto.SecureZero(key)
 	var callbackErr error
 	err := borrower.session.WithVolumeKeys(
 		ctx,
@@ -158,11 +158,11 @@ func (borrower *ownerVolumeKeyBorrower) withKey(
 	callback func([]byte) error,
 ) error {
 	if borrower == nil || borrower.owner == nil || ctx == nil || callback == nil ||
-		request.Role != pcv3credential.KeyRoleNotReplica || request.OutputBytes != 32 {
+		request.Role != pcv3credential.KeyRoleNotReplica || request.OutputBytes != normalKeyBytes(request.Label) {
 		return errInvalidForceAnalysis
 	}
-	var key [32]byte
-	defer pcv3crypto.SecureZero(key[:])
+	key := make([]byte, request.OutputBytes)
+	defer pcv3crypto.SecureZero(key)
 	var callbackErr error
 	err := borrower.owner.WithKeys(ctx, func(keys *pcv3credential.BorrowedKeys) error {
 		if err := keys.CopyKey(request, key[:]); err != nil {
@@ -659,7 +659,7 @@ func bindRecoveryCandidate(
 		}
 		if candidate.Suite() == SuiteParanoid {
 			callbackErr = keys.CopyKey(pcv3credential.KeyRequest{
-				Label: pcv3credential.KeyLabelCredentialWrapSerpent, Role: role, OutputBytes: 32,
+				Label: pcv3credential.KeyLabelCredentialWrapSerpent, Role: role, OutputBytes: 64,
 			}, wrapKeys.serpent[:])
 			return callbackErr
 		}
@@ -683,17 +683,17 @@ func bindRecoveryCandidate(
 	if !wrapVerified && !allowRaw {
 		return nil, false, false, nil
 	}
-	var volumeKey [32]byte
+	volumeKey := make([]byte, volumeKeyBytes(candidate.core.suite))
 	defer pcv3crypto.SecureZero(volumeKey[:])
 	seams := defaultCapsuleAuthSeams()
 	switch candidate.Suite() {
 	case SuiteStandard:
 		err = seams.unwrapStandard(
-			volumeKey[:], candidate.wrappedVolumeKey[:], wrapKeys.xChaCha20[:], candidate.wrapNonce[:],
+			volumeKey[:], candidate.wrappedVolumeKey[:len(volumeKey)], wrapKeys.xChaCha20[:], candidate.wrapNonce[:],
 		)
 	case SuiteParanoid:
 		err = seams.unwrapParanoid(
-			volumeKey[:], candidate.wrappedVolumeKey[:], wrapKeys.xChaCha20[:], candidate.wrapNonce[:],
+			volumeKey[:], candidate.wrappedVolumeKey[:len(volumeKey)], wrapKeys.xChaCha20[:], candidate.wrapNonce[:],
 			wrapKeys.serpent[:], candidate.wrapSerpentIV[:],
 		)
 	default:

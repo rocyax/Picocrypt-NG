@@ -69,26 +69,26 @@ func (probe *readerCredentialProbe) seams() readerCredentialSeams {
 		}
 	}
 	return readerCredentialSeams{
-		derive: func([]byte, []byte, KDFProfile) ([]byte, error) {
+		derive: func(_, _ []byte, profile KDFProfile) ([]byte, error) {
 			probe.kdfCalls++
-			returned := bytes.Repeat([]byte{0x91}, credentialRootBytes)
+			returned := bytes.Repeat([]byte{0x91}, int(profile.OutputBytes))
 			probe.providerData = append(probe.providerData, returned)
 			return returned, nil
 		},
-		extract: func([]byte, []byte) ([]byte, error) {
+		extract: func(secret, _ []byte) ([]byte, error) {
 			probe.extractCalls++
 			returned := bytes.Repeat(
 				[]byte{byte(0xa0 + probe.extractCalls)},
-				derivedKeyBytes,
+				len(secret),
 			)
 			probe.providerData = append(probe.providerData, returned)
 			return returned, nil
 		},
-		expand: func([]byte, string, int) ([]byte, error) {
+		expand: func(_ []byte, _ string, size int) ([]byte, error) {
 			probe.expandCalls++
 			returned := bytes.Repeat(
 				[]byte{byte(0xc0 + probe.expandCalls)},
-				derivedKeyBytes,
+				size,
 			)
 			probe.providerData = append(probe.providerData, returned)
 			return returned, nil

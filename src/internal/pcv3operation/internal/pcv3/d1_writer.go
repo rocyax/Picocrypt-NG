@@ -133,7 +133,7 @@ type d1CreationCredentialSession func(
 ) error
 
 func newD1CreationSecrets(
-	ctx context.Context,
+	ctx context.Context, suite Suite,
 	entropy io.Reader,
 	observe func(d1CreationBoundary) error,
 ) (*d1CreationSecrets, error) {
@@ -141,10 +141,10 @@ func newD1CreationSecrets(
 		return nil, newD1OuterFailure(StageRNG, errInvalidD1Creation)
 	}
 	secrets := &d1CreationSecrets{
-		profile:   pcv3credential.D1ProfileParanoid,
-		volumeKey: make([]byte, 32),
-		outerKey:  make([]byte, 32),
-		innerRoot: make([]byte, 32),
+		profile:   pcv3credential.D1ProfileForSuite(credentialSuite(suite)),
+		volumeKey: make([]byte, volumeKeyBytes(suite)),
+		outerKey:  make([]byte, 64),
+		innerRoot: make([]byte, 64),
 	}
 	success := false
 	defer func() {
@@ -332,20 +332,20 @@ func encodeD1Bootstrap(
 	}
 	defer clearD1BootstrapCandidate(&candidate)
 	var outerSecret [d1OuterSecretLength]byte
-	var innerRoot [32]byte
+	var innerRoot [64]byte
 	var profile pcv3credential.D1Profile
 	var replicaKey [32]byte
 	defer pcv3crypto.SecureZero(outerSecret[:])
 	defer pcv3crypto.SecureZero(innerRoot[:])
 	defer pcv3crypto.SecureZero(replicaKey[:])
-	binary.BigEndian.PutUint64(outerSecret[32:], bodyLength)
+	binary.BigEndian.PutUint64(outerSecret[64:], bodyLength)
 	if err := outer.withOuterKeys(
 		ctx,
 		func(keys *pcv3credential.BorrowedD1OuterKeys) error {
 			if keys == nil {
 				return errInvalidD1Creation
 			}
-			if err := keys.CopyOuterKey(outerSecret[:32]); err != nil {
+			if err := keys.CopyOuterKey(outerSecret[:64]); err != nil {
 				return err
 			}
 			profile = keys.Profile()
@@ -420,11 +420,11 @@ func encodeD1Bootstrap(
 	copy(encoded[0:16], candidate.argonSalt[:])
 	copy(encoded[16:40], candidate.wrapNonce[:])
 	copy(encoded[40:56], candidate.wrapSerpentIV[:])
-	copy(encoded[56:96], candidate.wrappedSecret[:])
-	copy(encoded[96:128], candidate.wrappedInnerRoot[:])
-	copy(encoded[128:192], candidate.replicaTag[:])
-	copy(encoded[192:256], candidate.wrapTag[:])
-	copy(encoded[256:320], candidate.innerWrapTag[:])
+	copy(encoded[56:128], candidate.wrappedSecret[:])
+	copy(encoded[128:192], candidate.wrappedInnerRoot[:])
+	copy(encoded[192:256], candidate.replicaTag[:])
+	copy(encoded[256:320], candidate.wrapTag[:])
+	copy(encoded[320:384], candidate.innerWrapTag[:])
 	return encoded, nil
 }
 

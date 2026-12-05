@@ -110,7 +110,7 @@ func TestFixedProfileTable(t *testing.T) {
 				MemoryKiB:     1048576,
 				Parallelism:   8,
 				SaltBytes:     16,
-				OutputBytes:   32,
+				OutputBytes:   64,
 			},
 		},
 	}
@@ -582,7 +582,7 @@ func kdfFixedProfileCases() []kdfFixedProfileCase {
 				MemoryKiB:     1048576,
 				Parallelism:   8,
 				SaltBytes:     16,
-				OutputBytes:   32,
+				OutputBytes:   64,
 			},
 		},
 	}

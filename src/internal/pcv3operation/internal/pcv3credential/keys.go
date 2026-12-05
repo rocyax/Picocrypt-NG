@@ -8,7 +8,10 @@ import (
 )
 
 const (
+	// XChaCha and MAC keys retain their 256-bit key ceiling.
 	derivedKeyBytes       = 32
+	wideKeyBytes          = 64
+	forkDomain            = "Picocrypt-NG-Paranoid/PCV3/"
 	scheduleVolumeIDBytes = 32
 	scheduleDomain        = "Picocrypt-NG/PCV3/HKDF\x00"
 )
@@ -27,13 +30,13 @@ const (
 type KeyLabel string
 
 const (
-	KeyLabelCredentialWrapXChaCha20 KeyLabel = "credential/wrap/xchacha20" //nolint:gosec // Public protocol label, not a credential.
-	KeyLabelCredentialWrapSerpent   KeyLabel = "credential/wrap/serpent"   //nolint:gosec // Public protocol label, not a credential.
-	KeyLabelCredentialWrapMAC       KeyLabel = "credential/wrap/mac"       //nolint:gosec // Public protocol label, not a credential.
-	KeyLabelVolumeReplicaMAC        KeyLabel = "volume/replica/mac"        //gitleaks:allow -- Public protocol label, not a secret.
+	KeyLabelCredentialWrapXChaCha20 KeyLabel = "credential/wrap/xchacha20"    //nolint:gosec // Public protocol label, not a credential.
+	KeyLabelCredentialWrapSerpent   KeyLabel = "credential/wrap/aes256-derive" //nolint:gosec // Public protocol label, not a credential.
+	KeyLabelCredentialWrapMAC       KeyLabel = "credential/wrap/mac"          //nolint:gosec // Public protocol label, not a credential.
+	KeyLabelVolumeReplicaMAC        KeyLabel = "volume/replica/mac"           //gitleaks:allow -- Public protocol label, not a secret.
 	KeyLabelVolumeMetadataMAC       KeyLabel = "volume/metadata/mac"
 	KeyLabelVolumePayloadXChaCha20  KeyLabel = "volume/payload/xchacha20"
-	KeyLabelVolumePayloadSerpent    KeyLabel = "volume/payload/serpent"
+	KeyLabelVolumePayloadSerpent    KeyLabel = "volume/payload/aes256-derive"
 	KeyLabelVolumePayloadMAC        KeyLabel = "volume/payload/mac"
 )
 
@@ -252,19 +255,35 @@ func (err *ScheduleError) Error() string {
 	}
 }
 
+// RootBytes is the credential root, PRK and volume-key width of a normal suite.
+func (suite Suite) RootBytes() int {
+	switch suite {
+	case SuiteStandard1:
+		return derivedKeyBytes
+	case SuiteParanoid1:
+		return wideKeyBytes
+	default:
+		return 0
+	}
+}
+
 func fixedScheduleForSuite(suite Suite) ([]scheduleRow, error) {
 	row := func(
 		root scheduleRoot,
 		label KeyLabel,
 		role KeyRole,
 	) scheduleRow {
+		width := uint16(derivedKeyBytes)
+		if label == KeyLabelCredentialWrapSerpent || label == KeyLabelVolumePayloadSerpent {
+			width = wideKeyBytes
+		}
 		return scheduleRow{
 			suite: suite,
 			root:  root,
 			request: KeyRequest{
 				Label:       label,
 				Role:        role,
-				OutputBytes: derivedKeyBytes,
+				OutputBytes: width,
 			},
 		}
 	}
@@ -456,7 +475,12 @@ func deriveKeyMaterial(
 	)
 }
 
+// All callers validate suite-selected root widths before dispatch. A wide
+// root uses SHA3-512 for both HKDF stages, even for a 32-byte MAC output.
 func defaultHKDFExtract(secret, salt []byte) ([]byte, error) {
+	if len(secret) == wideKeyBytes {
+		return hkdf.Extract(sha3.New512, secret, salt)
+	}
 	return hkdf.Extract(sha3.New256, secret, salt)
 }
 
@@ -465,6 +489,9 @@ func defaultHKDFExpand(
 	info string,
 	keyLength int,
 ) ([]byte, error) {
+	if len(pseudorandomKey) == wideKeyBytes {
+		return hkdf.Expand(sha3.New512, pseudorandomKey, info, keyLength)
+	}
 	return hkdf.Expand(
 		sha3.New256,
 		pseudorandomKey,
@@ -511,7 +538,7 @@ func deriveKeyMaterialWith(
 		)
 	}
 	if ownedRoot == nil || ownedRoot.secret == nil ||
-		ownedRoot.secret.Len() != credentialRootBytes {
+		ownedRoot.secret.Len() != suite.RootBytes() {
 		return nil, newScheduleError(
 			ScheduleErrorCredentialRoot,
 			suite,
@@ -519,7 +546,7 @@ func deriveKeyMaterialWith(
 		)
 	}
 	if ownedKey == nil || ownedKey.secret == nil ||
-		ownedKey.secret.Len() != derivedKeyBytes {
+		ownedKey.secret.Len() != suite.RootBytes() {
 		return nil, newScheduleError(
 			ScheduleErrorVolumeKey,
 			suite,
@@ -608,7 +635,7 @@ func deriveCredentialRootStageWith(
 	material.credentialRoot = owned
 	if material.credentialRoot == nil ||
 		material.credentialRoot.secret == nil ||
-		material.credentialRoot.secret.Len() != credentialRootBytes {
+		material.credentialRoot.secret.Len() != suite.RootBytes() {
 		return newScheduleError(
 			ScheduleErrorCredentialRoot,
 			suite,
@@ -659,7 +686,7 @@ func deriveVolumeKeyStageWith(
 	material.volumeKey = owned
 	if material.volumeKey == nil ||
 		material.volumeKey.secret == nil ||
-		material.volumeKey.secret.Len() != derivedKeyBytes {
+		material.volumeKey.secret.Len() != suite.RootBytes() {
 		return newScheduleError(
 			ScheduleErrorVolumeKey,
 			suite,
@@ -727,7 +754,7 @@ func expandKeyMaterialWith(
 				i,
 			)
 		}
-		if prk == nil || prk.Len() != derivedKeyBytes {
+		if prk == nil || prk.Len() != suite.RootBytes() {
 			return newScheduleError(
 				ScheduleErrorInvalidRequest,
 				suite,
@@ -740,9 +767,9 @@ func expandKeyMaterialWith(
 			scheduleInfo(row),
 			int(row.request.OutputBytes),
 		)
-		owned, err := ownProviderResult(
+		owned, err := ownProviderResultSized(
 			returned,
-			err,
+			err, int(row.request.OutputBytes),
 			suite,
 			i,
 			ScheduleErrorExpand,
@@ -764,8 +791,12 @@ func scheduleInfo(row scheduleRow) string {
 }
 
 func scheduleInfoFor(label string, suite Suite, role KeyRole) string {
-	info := make([]byte, 0, len(scheduleDomain)+9+len(label))
-	info = append(info, []byte(scheduleDomain)...)
+	domain := scheduleDomain
+	if suite == SuiteParanoid1 {
+		domain = forkDomain + "HKDF\x00"
+	}
+	info := make([]byte, 0, len(domain)+9+len(label))
+	info = append(info, []byte(domain)...)
 	var encoded [2]byte
 	binary.BigEndian.PutUint16(encoded[:], 0x0003)
 	info = append(info, encoded[:]...)
@@ -809,7 +840,7 @@ func ownProviderResult(
 	return ownProviderResultSized(
 		returned,
 		providerErr,
-		derivedKeyBytes,
+		suite.RootBytes(),
 		suite,
 		index,
 		providerCode,

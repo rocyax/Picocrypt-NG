@@ -67,7 +67,7 @@ try {
     }
     $expectedVersion = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
     $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($output)
-    if ($version.FileVersion -cne $expectedVersion -or $version.ProductName -cne 'Picocrypt NG') {
+    if ($version.FileVersion -cne $expectedVersion -or $version.ProductName -cne 'Picocrypt NG Paranoid') {
         throw "Unexpected PE version metadata: $($version.ProductName) $($version.FileVersion)"
     }
     Write-Host "Verified Windows GUI PE resources from GNU windres $binutilsVersion using LLVM $llvmVersion"

@@ -43,7 +43,7 @@ func TestStdoutSpoolEmbeddingHostDispatchesCLI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("embedding CLI version: %v\n%s", err, output)
 	}
-	if string(output) != "Picocrypt-NG version stdout-probe-embedding-host\n" {
+	if string(output) != "Picocrypt NG Paranoid version stdout-probe-embedding-host\n" {
 		t.Fatalf("embedding CLI output=%q; want only the dispatched CLI version", output)
 	}
 }

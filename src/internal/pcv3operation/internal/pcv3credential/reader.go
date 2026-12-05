@@ -196,7 +196,7 @@ func newReaderCredential(
 		ctx,
 		factors,
 		func(validated *ValidatedFactors) error {
-			transcript, err := NewCanonicalTranscript(validated)
+			transcript, err := canonicalTranscriptForSuite(validated, suite)
 			if err != nil {
 				return newPipelineError(
 					PipelineErrorTranscript,
@@ -489,7 +489,7 @@ func (reader *ReaderCredential) WithReplicaKey(
 	callback func(*ReaderKeys) error,
 ) error {
 	if reader == nil || reader.state == nil || ctx == nil || callback == nil ||
-		!validReplicaRole(role) || len(candidate) != derivedKeyBytes {
+		!validReplicaRole(role) || len(candidate) != reader.state.metadata.Suite.RootBytes() {
 		return newOwnerError(OwnerErrorInvalidRequest)
 	}
 	state := reader.state
@@ -551,7 +551,7 @@ func (reader *ReaderCredential) withVolumeKeys(
 	callback func(*ReaderKeys) error,
 ) error {
 	if reader == nil || reader.state == nil || ctx == nil || callback == nil ||
-		len(candidate) != derivedKeyBytes {
+		len(candidate) != reader.state.metadata.Suite.RootBytes() {
 		return newOwnerError(OwnerErrorInvalidRequest)
 	}
 	state := reader.state
@@ -610,7 +610,7 @@ func (reader *ReaderCredential) withVolumeKeys(
 // The caller's transfer buffer is cleared on every return, including rejection.
 func (reader *ReaderCredential) AdoptVolumeKey(transfer []byte) (returnErr error) {
 	defer pcsecret.SecureZero(transfer)
-	if reader == nil || reader.state == nil || len(transfer) != derivedKeyBytes {
+	if reader == nil || reader.state == nil || len(transfer) != reader.state.metadata.Suite.RootBytes() {
 		return newOwnerError(OwnerErrorInvalidRequest)
 	}
 	state := reader.state
@@ -681,7 +681,7 @@ func (keys *ReaderKeys) CopyKey(
 	if !state.active || state.material == nil {
 		return newOwnerError(OwnerErrorBorrowExpired)
 	}
-	if len(destination) != derivedKeyBytes {
+	if len(destination) != int(request.OutputBytes) {
 		return newOwnerError(OwnerErrorDestination)
 	}
 	for i := range state.material.keys {

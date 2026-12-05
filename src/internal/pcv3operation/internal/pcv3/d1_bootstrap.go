@@ -12,12 +12,12 @@ import (
 )
 
 const (
-	d1BootstrapLength             = 320
-	d1BootstrapPrefixLength       = 128
-	d1BootstrapReplicaTagOffset   = 128
-	d1BootstrapWrapTagOffset      = 192
-	d1BootstrapInnerWrapTagOffset = 256
-	d1OuterSecretLength           = 40
+	d1BootstrapLength             = 384
+	d1BootstrapPrefixLength       = 192
+	d1BootstrapReplicaTagOffset   = 192
+	d1BootstrapWrapTagOffset      = 256
+	d1BootstrapInnerWrapTagOffset = 320
+	d1OuterSecretLength           = 72
 	d1OuterReplicaDomain          = "Picocrypt-NG/PCV3/D1C/replica\x00"
 	d1OuterWrapDomain             = "Picocrypt-NG/PCV3/D1C/outer/wrap\x00"
 	d1InnerWrapDomain             = "Picocrypt-NG/PCV3/D1C/inner/wrap\x00"
@@ -45,7 +45,7 @@ type d1BootstrapCandidate struct {
 	wrapNonce        [24]byte
 	wrapSerpentIV    [16]byte
 	wrappedSecret    [d1OuterSecretLength]byte
-	wrappedInnerRoot [32]byte
+	wrappedInnerRoot [64]byte
 	replicaTag       [64]byte
 	wrapTag          [64]byte
 	innerWrapTag     [64]byte
@@ -75,11 +75,11 @@ func parseD1Bootstrap(
 	copy(candidate.argonSalt[:], raw[0:16])
 	copy(candidate.wrapNonce[:], raw[16:40])
 	copy(candidate.wrapSerpentIV[:], raw[40:56])
-	copy(candidate.wrappedSecret[:], raw[56:96])
-	copy(candidate.wrappedInnerRoot[:], raw[96:128])
-	copy(candidate.replicaTag[:], raw[128:192])
-	copy(candidate.wrapTag[:], raw[192:256])
-	copy(candidate.innerWrapTag[:], raw[256:320])
+	copy(candidate.wrappedSecret[:], raw[56:128])
+	copy(candidate.wrappedInnerRoot[:], raw[128:192])
+	copy(candidate.replicaTag[:], raw[192:256])
+	copy(candidate.wrapTag[:], raw[256:320])
+	copy(candidate.innerWrapTag[:], raw[320:384])
 	return candidate, nil
 }
 
@@ -88,17 +88,17 @@ func (candidate d1BootstrapCandidate) prefix() [d1BootstrapPrefixLength]byte {
 	copy(prefix[0:16], candidate.argonSalt[:])
 	copy(prefix[16:40], candidate.wrapNonce[:])
 	copy(prefix[40:56], candidate.wrapSerpentIV[:])
-	copy(prefix[56:96], candidate.wrappedSecret[:])
-	copy(prefix[96:128], candidate.wrappedInnerRoot[:])
+	copy(prefix[56:128], candidate.wrappedSecret[:])
+	copy(prefix[128:192], candidate.wrappedInnerRoot[:])
 	return prefix
 }
 
 type d1BootstrapWrapKeys struct {
 	xChaCha20      [32]byte
-	serpent        [32]byte
+	serpent        [64]byte
 	mac            [32]byte
 	innerXChaCha20 [32]byte
-	innerSerpent   [32]byte
+	innerSerpent   [64]byte
 	innerMAC       [32]byte
 }
 
@@ -543,7 +543,7 @@ func evaluateD1BootstrapWithHint(ctx context.Context, candidate d1BootstrapCandi
 		unwrapAttempted := false
 		profileAuthenticated := false
 		var unwrapped [d1OuterSecretLength]byte
-		var innerRoot [32]byte
+		var innerRoot [64]byte
 		withKeys := func(callback func(*d1BootstrapWrapKeys) error) error {
 			if bothProfiles {
 				return profileAccess.withProfileWrapKeys(ctx, profile, callback)
@@ -581,11 +581,11 @@ func evaluateD1BootstrapWithHint(ctx context.Context, candidate d1BootstrapCandi
 			if err != nil || !unwrapAttempted {
 				return err
 			}
-			keyOwner, err := pcv3credential.NewD1RootsOwner(append([]byte(nil), unwrapped[:32]...), append([]byte(nil), innerRoot[:]...), profile)
+			keyOwner, err := pcv3credential.NewD1RootsOwner(append([]byte(nil), unwrapped[:64]...), append([]byte(nil), innerRoot[:]...), profile)
 			if err != nil {
 				return err
 			}
-			evaluation.secret = &d1OuterSecretOwner{bodyLength: binary.BigEndian.Uint64(unwrapped[32:40]), keys: keyOwner}
+			evaluation.secret = &d1OuterSecretOwner{bodyLength: binary.BigEndian.Uint64(unwrapped[64:72]), keys: keyOwner}
 			return evaluation.secret.withOuterKeys(ctx, func(keys *pcv3credential.BorrowedD1OuterKeys) error {
 				var replicaKey [32]byte
 				defer pcv3crypto.SecureZero(replicaKey[:])
@@ -685,20 +685,20 @@ func sameD1OuterSecretAccess(
 	if leftLength != rightLength {
 		return false, nil
 	}
-	var leftSecret, rightSecret [74]byte
+	var leftSecret, rightSecret [138]byte
 	defer pcv3crypto.SecureZero(leftSecret[:])
 	defer pcv3crypto.SecureZero(rightSecret[:])
 	copyOuterKey := func(access d1OuterKeyAccess, destination []byte) error {
 		return access.withOuterKeys(
 			ctx,
 			func(keys *pcv3credential.BorrowedD1OuterKeys) error {
-				if err := keys.CopyOuterKey(destination[:32]); err != nil {
+				if err := keys.CopyOuterKey(destination[:64]); err != nil {
 					return err
 				}
-				if err := keys.CopyInnerRoot(destination[32:64]); err != nil {
+				if err := keys.CopyInnerRoot(destination[64:128]); err != nil {
 					return err
 				}
-				binary.BigEndian.PutUint16(destination[64:66], uint16(keys.Profile()))
+				binary.BigEndian.PutUint16(destination[128:130], uint16(keys.Profile()))
 				return nil
 			},
 		)
@@ -709,8 +709,8 @@ func sameD1OuterSecretAccess(
 	if err := copyOuterKey(right, rightSecret[:]); err != nil {
 		return false, err
 	}
-	binary.BigEndian.PutUint64(leftSecret[66:], leftLength)
-	binary.BigEndian.PutUint64(rightSecret[66:], rightLength)
+	binary.BigEndian.PutUint64(leftSecret[130:], leftLength)
+	binary.BigEndian.PutUint64(rightSecret[130:], rightLength)
 	return subtle.ConstantTimeCompare(leftSecret[:], rightSecret[:]) == 1, nil
 }
 

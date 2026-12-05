@@ -2,11 +2,11 @@
   "schema_version": 1,
   "public_test_data_notice": "PUBLIC DETERMINISTIC PCV3 TEST DATA; NOT SECRET OR OPERATIONAL CREDENTIALS OR KEYS",
   "provenance": {
-    "input_sha256": "a1891d0b780d94213e4b2af38635d1d2fefec1aaa68200714246062b39db94de",
-    "generator_sha256": "04ab368f13b36a46ef4d52be616c292068afdfbae69a3f9c191bf0ed85fc2d1f",
-    "go_version": "go1.26.5",
-    "x_crypto_version": "v0.54.0",
-    "x_crypto_checksum": "h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw="
+    "input_sha256": "0a0714df28227ca3b5294a21612b188f31ae13941c4c9c7b73a1ca2dce395f76",
+    "generator_sha256": "84a931637e62fbaf2a95e5ebba6aac3b0285de1674a5db2a1741aebc5fe93651",
+    "go_version": "go1.27.4",
+    "x_crypto_version": "v0.59.0",
+    "x_crypto_checksum": "h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c="
   },
   "profiles": [
     {
@@ -123,139 +123,139 @@
       "id": "paranoid-1",
       "argon_call_index": 2,
       "profile_id": 2,
-      "suite_id": 2,
+      "suite_id": 32770,
       "argon2_version": 19,
       "time": 8,
       "memory_kib": 1048576,
       "parallelism": 8,
-      "output_bytes": 32,
+      "output_bytes": 64,
       "credential_case_id": "combined-unordered",
-      "normal_input_hex": "5089ee8f6c1fcce5338e0fb2054b8ec9d461d5d5987627d866329e8bc6eb07965af1a1fdd1c3f89c92838ac6e0080629eacf5935decdaff29301678550085544",
+      "normal_input_hex": "9fd7b0de27ec4a8ed9dab26292bd6e3febc8f26cc0a503eec5a9ea06050acc659ee728daa33bfcdd1ab6ae3f67411ceb3563eab6f5fe09147c482279e9ac89bb",
       "argon_salt_hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
-      "argon2id_output_hex": "48291b2a31fa6d499ffd407ec1315489cea548ef4b262c6497663213de32ffd4",
+      "argon2id_output_hex": "5cab233a9e1874658a64667106134e29bc71686b0dfb011b53497b43244ef3c487c3837ddbc281b02b5fb617c5f4a97effa5e3f48bf03aa073732f6507d2916d",
       "volume_id_hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
-      "wrap_prk_hex": "40cb316202bb0679b96ceebb1fb7f9a7eecd55c1f253df669fd69dfb86691f41",
-      "volume_prk_hex": "025b2652414fe34e4c4b9d7fd35ac8d83bfb6f631d66d9a0e9c1ca5be1aa3cd1",
+      "wrap_prk_hex": "5c5cd5452bedfa0dfb14125febc3bc218088a08852f9b5faa9dc4ffb951c07e825719c9c5380d25b63dd5980397c7aaf09b31f0bb642c47a8e81c1396ada30b1",
+      "volume_prk_hex": "a1e9723b1eea065f3c376dd24d2a20f6765bb3ff881855e2cd64cd348126a68687f20507fa0ce711f974638c23f5007f56c23c5318404e533572cecd89f12cdd",
       "rows": [
         {
           "id": "credential-wrap-xchacha20-primary",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 0,
           "label": "credential/wrap/xchacha20",
           "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b44460000030001000200001963726564656e7469616c2f777261702f786368616368613230",
-          "expand_output_hex": "d9f81cd98695fb286f5f4d2107594494f671fac307ba9d62d8826018430c0ed4"
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800200001963726564656e7469616c2f777261702f786368616368613230",
+          "expand_output_hex": "e9808a333dbaa3d94b450037d65a26d1a551794db3cf0ef7c48efbd77511a88e"
         },
         {
           "id": "credential-wrap-xchacha20-backup",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 1,
           "label": "credential/wrap/xchacha20",
           "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b44460000030001000201001963726564656e7469616c2f777261702f786368616368613230",
-          "expand_output_hex": "2450d6df10247c1db33ca7a4b1e64108bb0395396ca4039367cfb82b05e59a23"
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800201001963726564656e7469616c2f777261702f786368616368613230",
+          "expand_output_hex": "4441a1e02f69a46e3cc1da59b74a401823b6304846357a1c359a3a0f2e823490"
         },
         {
           "id": "credential-wrap-serpent-primary",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 0,
-          "label": "credential/wrap/serpent",
-          "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b44460000030001000200001763726564656e7469616c2f777261702f73657270656e74",
-          "expand_output_hex": "913f5c83c07bec0b42cff244586f56b83807b08566bf5d0866703c4a78ac7e64"
+          "label": "credential/wrap/aes256-derive",
+          "output_bytes": 64,
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800200001d63726564656e7469616c2f777261702f6165733235362d646572697665",
+          "expand_output_hex": "d982464afb16ff7737b4ea64fb5da0d8ffed5a3ce5424ed7d156c0946ed113cfd7ff8740165570e7f302a295db6677039cd6b0f7da95bdfb8ef426c5bad84a92"
         },
         {
           "id": "credential-wrap-serpent-backup",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 1,
-          "label": "credential/wrap/serpent",
-          "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b44460000030001000201001763726564656e7469616c2f777261702f73657270656e74",
-          "expand_output_hex": "4bc928ee3da42a4787faad7c305e04fc8a1b97bef4ffece7d1b5b3ef77b25c67"
+          "label": "credential/wrap/aes256-derive",
+          "output_bytes": 64,
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800201001d63726564656e7469616c2f777261702f6165733235362d646572697665",
+          "expand_output_hex": "9c758ff9e43c00a2c37bfda49c814f78b3beb4cd70c6eeafd19eca31dff9664315cab4747cb57acc16b12a20bd230795e0794a3a442b32474ff9eacf120df5c3"
         },
         {
           "id": "credential-wrap-mac-primary",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 0,
           "label": "credential/wrap/mac",
           "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b44460000030001000200001363726564656e7469616c2f777261702f6d6163",
-          "expand_output_hex": "77e9ec6c730e812b892328dd6952fb50cfc8ecc715b85af02a064ce1a8fc71c3"
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800200001363726564656e7469616c2f777261702f6d6163",
+          "expand_output_hex": "fb35ad3beaf46c49c04ac4c2749c693d5d43c09c28877b543100581917721775"
         },
         {
           "id": "credential-wrap-mac-backup",
           "root": "credential-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 1,
           "label": "credential/wrap/mac",
           "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b44460000030001000201001363726564656e7469616c2f777261702f6d6163",
-          "expand_output_hex": "bf6f6e99773a6f9dd6d6bf97f39140b7413153f56fc1a918f231a97a85da70f4"
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800201001363726564656e7469616c2f777261702f6d6163",
+          "expand_output_hex": "c95d382c24de07dc4f3c7d77fa76cd0ae1b486a87725e68c0418795f7d0db2c2"
         },
         {
           "id": "volume-replica-mac-primary",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 0,
           "label": "volume/replica/mac",
           "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b444600000300010002000012766f6c756d652f7265706c6963612f6d6163",
-          "expand_output_hex": "afb34880f896bd0ac01020c0bd9810d948461f30ca3bc40292cad8f219efa62d"
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002000012766f6c756d652f7265706c6963612f6d6163",
+          "expand_output_hex": "876099c58293632fcc5a2c799a04a98370c4fe8b3ef72ffb5f1ce2c1bea426ae"
         },
         {
           "id": "volume-replica-mac-backup",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 1,
           "label": "volume/replica/mac",
           "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b444600000300010002010012766f6c756d652f7265706c6963612f6d6163",
-          "expand_output_hex": "e9ee17e25a15d0760c86af0aa31a57fa2d8a43417bd6e2696fa8279a84a6cf30"
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002010012766f6c756d652f7265706c6963612f6d6163",
+          "expand_output_hex": "28672b1701fa13916ed6e2f38766c7150cd020d6e558522a50e5ef3d87511940"
         },
         {
           "id": "volume-metadata-mac",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 255,
           "label": "volume/metadata/mac",
           "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b444600000300010002ff0013766f6c756d652f6d657461646174612f6d6163",
-          "expand_output_hex": "aaf3596f40a1052df8033536a7a02e865028739730ad3b2e9c1b736cc60ad3de"
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff0013766f6c756d652f6d657461646174612f6d6163",
+          "expand_output_hex": "8166d269e16d0d3203180a6cc5300c7780dfe79c6e16826627c7dfc17c1b3c1a"
         },
         {
           "id": "volume-payload-xchacha20",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 255,
           "label": "volume/payload/xchacha20",
           "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b444600000300010002ff0018766f6c756d652f7061796c6f61642f786368616368613230",
-          "expand_output_hex": "02747ea56c208cd4cc4ba95d92f67ba800e1370d4d838c6f857a591025937d9f"
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff0018766f6c756d652f7061796c6f61642f786368616368613230",
+          "expand_output_hex": "d666478f0a6b55ea62dd679056a45643b3b68730d2210e7f380f16b64b3e9c75"
         },
         {
           "id": "volume-payload-serpent",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 255,
-          "label": "volume/payload/serpent",
-          "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b444600000300010002ff0016766f6c756d652f7061796c6f61642f73657270656e74",
-          "expand_output_hex": "47c10785ac13e7299eaecdb08c26ef626a102b94ffdebf5396ebfaf1c4a77fa3"
+          "label": "volume/payload/aes256-derive",
+          "output_bytes": 64,
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff001c766f6c756d652f7061796c6f61642f6165733235362d646572697665",
+          "expand_output_hex": "3a427d4d53964650edcad3f2e8fc623d83be55a9e1152a68a639abe1f8620eb5b0b16b0ea3c12a696785a4b8f911cb33c25c29f41dfa836879696c825ce25479"
         },
         {
           "id": "volume-payload-mac",
           "root": "volume-prk",
-          "suite_id": 2,
+          "suite_id": 32770,
           "role": 255,
           "label": "volume/payload/mac",
           "output_bytes": 32,
-          "info_hex": "5069636f63727970742d4e472f504356332f484b444600000300010002ff0012766f6c756d652f7061796c6f61642f6d6163",
-          "expand_output_hex": "7817f214bc7e7b8ef57180c42f6ad1eb7e6786baba955bb4add955c19257fff9"
+          "info_hex": "5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff0012766f6c756d652f7061796c6f61642f6d6163",
+          "expand_output_hex": "fbce87a79d560c94a6a6f6aac161c8f634d3869023e2820e6479f38ab5f7b46a"
         }
       ]
     }

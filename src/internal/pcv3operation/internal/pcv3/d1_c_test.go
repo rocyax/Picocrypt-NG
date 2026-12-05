@@ -41,7 +41,7 @@ func TestD1CIndependentCopiesRecoverBothPayloadSuites(t *testing.T) {
 func TestD1CRequiresBothPurposeMACsAndBindsWholeCiphertextPrefix(t *testing.T) {
 	for _, suite := range []Suite{SuiteStandard, SuiteParanoid} {
 		volume, access, _, _ := newD1CCodecFixture(t, suite)
-		for _, offset := range []int{56, 96, d1BootstrapWrapTagOffset, d1BootstrapInnerWrapTagOffset} {
+		for _, offset := range []int{56, 96, 128, 160, d1BootstrapWrapTagOffset, d1BootstrapInnerWrapTagOffset} {
 			raw := append([]byte(nil), volume[:d1BootstrapLength]...)
 			raw[offset] ^= 1
 			candidate, err := parseD1Bootstrap(raw, D1BootstrapFront)
@@ -61,7 +61,7 @@ func TestD1CBootstrapBranchesAndWholeSlotsCannotBeTransplantedAcrossRoles(t *tes
 	for _, suite := range []Suite{SuiteStandard, SuiteParanoid} {
 		volume, access, _, _ := newD1CCodecFixture(t, suite)
 		tail := volume[len(volume)-d1BootstrapLength:]
-		for _, branch := range [][2]int{{56, 96}, {96, 128}, {0, d1BootstrapLength}} {
+		for _, branch := range [][2]int{{56, 128}, {128, 192}, {0, d1BootstrapLength}} {
 			raw := append([]byte(nil), volume[:d1BootstrapLength]...)
 			copy(raw[branch[0]:branch[1]], tail[branch[0]:branch[1]])
 			bootstrap, err := parseD1Bootstrap(raw, D1BootstrapFront)
@@ -80,7 +80,7 @@ func TestD1CBootstrapBranchesAndWholeSlotsCannotBeTransplantedAcrossRoles(t *tes
 func TestD1CCandidateIdentityIncludesInnerRootAndProfile(t *testing.T) {
 	ctx := context.Background()
 	for _, difference := range []string{"inner", "profile"} {
-		left, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32), pcv3credential.D1ProfileParanoid)
+		left, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{1}, 64), bytes.Repeat([]byte{2}, 64), pcv3credential.D1ProfileParanoid)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func TestD1CCandidateIdentityIncludesInnerRootAndProfile(t *testing.T) {
 		} else {
 			profile = pcv3credential.D1ProfileStandard
 		}
-		right, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{inner}, 32), profile)
+		right, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{1}, 64), bytes.Repeat([]byte{inner}, 64), profile)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +104,7 @@ func TestD1CCandidateIdentityIncludesInnerRootAndProfile(t *testing.T) {
 }
 
 func TestD1CCreationRejectsMissingInnerCredentialRoot(t *testing.T) {
-	outer := bytes.Repeat([]byte{0x31}, 32)
+	outer := bytes.Repeat([]byte{0x31}, 64)
 	owner, err := pcv3credential.NewD1RootsOwner(outer, nil, pcv3credential.D1ProfileParanoid)
 	if owner != nil {
 		owner.Close()
@@ -284,7 +284,7 @@ func newD1CCodecFixture(t *testing.T, suite Suite) ([]byte, *d1CProfileTestAcces
 	t.Helper()
 	ctx := context.Background()
 	profile := pcv3credential.D1ProfileForSuite(credentialSuite(suite))
-	outer, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{0x31}, 32), bytes.Repeat([]byte{0x72}, 32), profile)
+	outer, err := pcv3credential.NewD1RootsOwner(bytes.Repeat([]byte{0x31}, 64), bytes.Repeat([]byte{0x72}, 64), profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func newD1CCodecFixture(t *testing.T, suite Suite) ([]byte, *d1CProfileTestAcces
 	}
 	var volume bytes.Buffer
 	err = pcv3credential.WithValidatedFactors(ctx, d1CCodecFactors(), func(factors *pcv3credential.ValidatedFactors) error {
-		return pcv3credential.WithD1InnerCredentialOwner(ctx, bytes.Repeat([]byte{0x72}, 32), profile, factors, [16]byte{0x41}, [32]byte{0x51}, bytes.Repeat([]byte{0xa3}, 32), func(owner *pcv3credential.Owner) error {
+		return pcv3credential.WithD1InnerCredentialOwner(ctx, bytes.Repeat([]byte{0x72}, 64), profile, factors, [16]byte{0x41}, [32]byte{0x51}, bytes.Repeat([]byte{0xa3}, profile.Suite().RootBytes()), func(owner *pcv3credential.Owner) error {
 			parameters := [2]d1BootstrapWriteParameters{}
 			for role := range parameters {
 				fillD1TestBytes(parameters[role].argonSalt[:], byte(0x10+role))

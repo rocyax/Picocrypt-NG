@@ -476,8 +476,6 @@ func TestAuthenticateCapsulesReaderAdapterClosesFactorsOnPreKDFExit(
 func TestAuthenticateCapsulesFrozenCases(t *testing.T) {
 	standardPrimary := literalCandidate(t, literalStandardPrimary, CapsuleRolePrimary)
 	standardBackup := literalCandidate(t, literalStandardBackup, CapsuleRoleBackup)
-	paranoidPrimary := literalCandidate(t, literalParanoidPrimary, CapsuleRolePrimary)
-	paranoidBackup := literalCandidate(t, literalParanoidBackup, CapsuleRoleBackup)
 	damagedWrap := literalCandidate(t, literalDamagedWrap, CapsuleRolePrimary)
 	damagedReplica := literalCandidate(t, literalDamagedReplica, CapsuleRolePrimary)
 	divergentBackup := literalCandidate(t, literalDivergentBackup, CapsuleRoleBackup)
@@ -500,19 +498,6 @@ func TestAuthenticateCapsulesFrozenCases(t *testing.T) {
 			name:         "healthy Standard-1",
 			structure:    literalStructure(standardPrimary, standardBackup),
 			access:       standardLiteralAccess,
-			wantOutcome:  OutcomeSuccess,
-			wantStage:    StageNone,
-			wantAuth:     2,
-			wantProvider: 1,
-			wantUnwrap:   2,
-			wantReplica:  2,
-			wantAdopt:    1,
-			wantSelected: 0,
-		},
-		{
-			name:         "healthy Paranoid-1",
-			structure:    literalStructure(paranoidPrimary, paranoidBackup),
-			access:       paranoidLiteralAccess,
 			wantOutcome:  OutcomeSuccess,
 			wantStage:    StageNone,
 			wantAuth:     2,
@@ -794,23 +779,16 @@ func standardLiteralAccess(t *testing.T) *literalCredentialAccess {
 	return access
 }
 
-func paranoidLiteralAccess(t *testing.T) *literalCredentialAccess {
-	t.Helper()
-	access := &literalCredentialAccess{replica: make(map[literalReplicaSelector][32]byte)}
-	access.wrap[0] = capsuleWrapKeys{
-		xChaCha20: literalKey(t, "1c320ea6213f6af2a50e6085bdd79d8c3f13d4090d603ae13ade7384c8ac0b1b"),
-		serpent:   literalKey(t, "e57706112f15e9a03ea5eb46b8bd9c76c18394fd7e9f9e8d0068644c9d68fe1f"),
-		mac:       literalKey(t, "34f70d323543f0dd3f05e38c47ebbaf7defa1513ad63291c0caf192d26070580"),
+func TestUpstreamParanoidCapsulesAreRejected(t *testing.T) {
+	for role, fixture := range []string{literalParanoidPrimary, literalParanoidBackup} {
+		data, err := hex.DecodeString(fixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = ValidateDecodedCapsule(data, CapsuleRole(role)); err == nil {
+			t.Fatal("admitted retired suite 2")
+		}
 	}
-	access.wrap[1] = capsuleWrapKeys{
-		xChaCha20: literalKey(t, "4f2636327998b103d712a93a0f7d039090f8173aba8d3fc8d878cd5e79e9e775"),
-		serpent:   literalKey(t, "9d9453293a51e324cb4290eac14dfff534db3c55b776ef703b4ca7a17d58cbb5"),
-		mac:       literalKey(t, "7eb1861a6e7d0cf2f8a97c4d16213a1347054ef2eb19380a376a37cb7d2a7157"),
-	}
-	volumeKey := literalVolumeKey(t, 0x20)
-	access.replica[literalReplicaSelector{CapsuleRolePrimary, volumeKey}] = literalKey(t, "3163643c425454b000c89291ef68a9c3c7586994ea64973b0a67c4fdee3b62fb")
-	access.replica[literalReplicaSelector{CapsuleRoleBackup, volumeKey}] = literalKey(t, "710773304b35f8e8ec0e812589116258cc14ffb14ba94c98291c1f927d297cc5")
-	return access
 }
 
 func wrongCredentialLiteralAccess(t *testing.T) *literalCredentialAccess {

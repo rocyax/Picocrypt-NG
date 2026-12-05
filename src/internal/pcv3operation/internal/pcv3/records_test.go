@@ -33,11 +33,11 @@ type requiredRecordFixture struct {
 
 var requiredBoundaryRecordFixtures = [...]requiredRecordFixture{
 	{name: "empty_standard_no_rs", suite: 1, plaintextLength: 0, recordCount: 0},
-	{name: "one_paranoid_no_rs", suite: 2, plaintextLength: 1, recordCount: 1},
+	{name: "one_paranoid_no_rs", suite: uint16(SuiteParanoid), plaintextLength: 1, recordCount: 1},
 	{name: "minus_one_standard_rs", suite: 1, payloadBodyRS: true, plaintextLength: 1_048_575, recordCount: 1},
-	{name: "exact_one_paranoid_rs", suite: 2, payloadBodyRS: true, plaintextLength: 1_048_576, recordCount: 1},
+	{name: "exact_one_paranoid_rs", suite: uint16(SuiteParanoid), payloadBodyRS: true, plaintextLength: 1_048_576, recordCount: 1},
 	{name: "plus_one_standard_no_rs", suite: 1, plaintextLength: 1_048_577, recordCount: 2},
-	{name: "exact_two_paranoid_rs", suite: 2, payloadBodyRS: true, plaintextLength: 2_097_152, recordCount: 2},
+	{name: "exact_two_paranoid_rs", suite: uint16(SuiteParanoid), payloadBodyRS: true, plaintextLength: 2_097_152, recordCount: 2},
 }
 
 type recordFixtureRecord struct {
@@ -166,7 +166,7 @@ func (sink *recordCollectingSink) assertBorrowsCleared(t *testing.T) {
 }
 
 type recordLiteralKeyBorrower struct {
-	keys     map[pcv3credential.KeyRequest][32]byte
+	keys     map[pcv3credential.KeyRequest][64]byte
 	requests []pcv3credential.KeyRequest
 }
 
@@ -187,7 +187,7 @@ func (borrower *recordLiteralKeyBorrower) withKey(
 		return errors.New("TEST ONLY unknown record key request")
 	}
 	defer pcv3crypto.SecureZero(key[:])
-	return callback(key[:])
+	return callback(key[:request.OutputBytes])
 }
 
 func (borrower *recordLiteralKeyBorrower) close() {
@@ -1137,7 +1137,7 @@ func loadRecordFixtureCore(t testing.TB, fixture recordFixtureCase) logicalCore 
 	if len(encoded) != 96 {
 		t.Fatalf("fixture core length = %d; want 96", len(encoded))
 	}
-	decodedCandidate := make([]byte, decodedCapsuleLength)
+	decodedCandidate := make([]byte, paranoidCapsuleLength)
 	copy(decodedCandidate, encoded)
 	return decodeCandidate(decodedCandidate).core
 }
@@ -1156,24 +1156,28 @@ func recordFixtureAuthority(t testing.TB, fixture recordFixtureCase) (*normalAut
 	core := loadRecordFixtureCore(t, fixture)
 	geometry := recordFixtureGeometry(t, fixture, core)
 	keyBytes := recordFixtureFile(t, fixture.KeysFile)
-	if len(keyBytes) != 96 {
-		t.Fatalf("fixture key file length = %d; want 96", len(keyBytes))
+	wideEnd := 64
+	if core.suite == SuiteParanoid {
+		wideEnd = 96
 	}
-	borrower := &recordLiteralKeyBorrower{keys: make(map[pcv3credential.KeyRequest][32]byte)}
+	if len(keyBytes) != wideEnd+32 {
+		t.Fatalf("fixture key file length = %d; want %d", len(keyBytes), wideEnd+32)
+	}
+	borrower := &recordLiteralKeyBorrower{keys: make(map[pcv3credential.KeyRequest][64]byte)}
 	add := func(label pcv3credential.KeyLabel, source []byte) {
-		var key [32]byte
+		var key [64]byte
 		copy(key[:], source)
 		borrower.keys[pcv3credential.KeyRequest{
 			Label:       label,
 			Role:        pcv3credential.KeyRoleNotReplica,
-			OutputBytes: 32,
+			OutputBytes: uint16(len(source)),
 		}] = key
 	}
 	add(pcv3credential.KeyLabelVolumePayloadXChaCha20, keyBytes[:32])
 	if core.suite == SuiteParanoid {
-		add(pcv3credential.KeyLabelVolumePayloadSerpent, keyBytes[32:64])
+		add(pcv3credential.KeyLabelVolumePayloadSerpent, keyBytes[32:wideEnd])
 	}
-	add(pcv3credential.KeyLabelVolumePayloadMAC, keyBytes[64:96])
+	add(pcv3credential.KeyLabelVolumePayloadMAC, keyBytes[wideEnd:])
 	pcv3crypto.SecureZero(keyBytes)
 	auth := newNormalAuthResult(OutcomeSuccess, StageNone, 1)
 	auth.candidate = Candidate{core: core}
@@ -1256,7 +1260,7 @@ func requireRecordKeyBorrows(t *testing.T, borrower *recordLiteralKeyBorrower, s
 	}
 	if suite == SuiteParanoid {
 		want = append(want, pcv3credential.KeyRequest{
-			Label: pcv3credential.KeyLabelVolumePayloadSerpent, Role: pcv3credential.KeyRoleNotReplica, OutputBytes: 32,
+			Label: pcv3credential.KeyLabelVolumePayloadSerpent, Role: pcv3credential.KeyRoleNotReplica, OutputBytes: 64,
 		})
 	}
 	want = append(want, pcv3credential.KeyRequest{

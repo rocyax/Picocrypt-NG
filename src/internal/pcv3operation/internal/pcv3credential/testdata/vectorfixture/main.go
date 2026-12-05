@@ -26,8 +26,8 @@ import (
 const (
 	inputSchemaVersion  = 1
 	fixtureSchema       = 1
-	exactGoVersion      = "go1.26.5"
-	exactXCryptoVersion = "v0.54.0"
+	exactGoVersion      = "go1.27.4"
+	exactXCryptoVersion = "v0.59.0"
 	publicDataNotice    = "PUBLIC DETERMINISTIC PCV3 TEST DATA; NOT SECRET OR OPERATIONAL CREDENTIALS OR KEYS"
 	normalDomain        = "Picocrypt-NG/PCV3/credential/normal\x00"
 	hkdfDomain          = "Picocrypt-NG/PCV3/HKDF\x00"
@@ -149,21 +149,21 @@ func expectedSchedule(suite uint16) []scheduleInput {
 			"credential/wrap/xchacha20",
 		),
 	}
-	if suite == 0x0002 {
+	if suite == 0x8002 {
 		rows = append(rows,
 			newScheduleRow(
 				"credential-wrap-serpent-primary",
 				"credential-prk",
 				suite,
 				0x00,
-				"credential/wrap/serpent",
+				"credential/wrap/aes256-derive",
 			),
 			newScheduleRow(
 				"credential-wrap-serpent-backup",
 				"credential-prk",
 				suite,
 				0x01,
-				"credential/wrap/serpent",
+				"credential/wrap/aes256-derive",
 			),
 		)
 	}
@@ -211,13 +211,13 @@ func expectedSchedule(suite uint16) []scheduleInput {
 			"volume/payload/xchacha20",
 		),
 	)
-	if suite == 0x0002 {
+	if suite == 0x8002 {
 		rows = append(rows, newScheduleRow(
 			"volume-payload-serpent",
 			"volume-prk",
 			suite,
 			0xff,
-			"volume/payload/serpent",
+			"volume/payload/aes256-derive",
 		))
 	}
 	return append(rows, newScheduleRow(
@@ -236,13 +236,17 @@ func newScheduleRow(
 	role uint8,
 	label string,
 ) scheduleInput {
+	width := uint16(32)
+	if label == "credential/wrap/aes256-derive" || label == "volume/payload/aes256-derive" {
+		width = 64
+	}
 	return scheduleInput{
 		ID:          id,
 		Root:        root,
 		SuiteID:     suite,
 		Role:        role,
 		Label:       label,
-		OutputBytes: 32,
+		OutputBytes: width,
 	}
 }
 
@@ -300,8 +304,8 @@ func validateInput(input *fixtureInput) error {
 			"combined-unordered",
 			0x03,
 			0x02,
-			"01030200000000036d697800026d6788bf3bb7ebee87c9c2503a97aacdd7912e8b4093d4c99f17843af69f2f549eb695bdf185f656ac1ee1f68647bbd6c2288ef9f8a5c5b9ef3fec6336b7e3e0",
-			"5089ee8f6c1fcce5338e0fb2054b8ec9d461d5d5987627d866329e8bc6eb07965af1a1fdd1c3f89c92838ac6e0080629eacf5935decdaff29301678550085544",
+			"01030200000000036d69780002714bff1720d31ea118f0f6dd77d4cb41fdcc210a7ba9b0cd89dd2697adc019b2e1ef40b3c5c8a2b665597b66e45080f2d2ca4ed9a96de8aead8a34b60e2cf6fbe630b4f7b13d20cbd554c5cdb1b14b972e3f3dba7f25e8480fa67b13371fe533e401495f3d661fd81ae42f4d54879934b61a73231ebb0efdbe8dbd2956b9185a",
+			"9fd7b0de27ec4a8ed9dab26292bd6e3febc8f26cc0a503eec5a9ea06050acc659ee728daa33bfcdd1ab6ae3f67411ceb3563eab6f5fe09147c482279e9ac89bb",
 		},
 	}
 	if len(input.CredentialCases) != len(expectedCases) {
@@ -387,7 +391,13 @@ func validateCredentialCase(credentialCase *credentialCaseInput) error {
 		transcript[keyfileCountOffset : keyfileCountOffset+2],
 	))
 	digestBytes := transcript[keyfileCountOffset+2:]
-	if len(digestBytes) != keyfileCount*32 {
+	width := 32
+	domain := normalDomain
+	if credentialCase.ID == "combined-unordered" {
+		width = 64
+		domain = "Picocrypt-NG-Paranoid/PCV3/credential/normal\x00"
+	}
+	if len(digestBytes) != keyfileCount*width {
 		return errors.New("credential transcript keyfile length mismatch")
 	}
 	if err := validateCredentialShape(
@@ -398,7 +408,7 @@ func validateCredentialCase(credentialCase *credentialCaseInput) error {
 	); err != nil {
 		return err
 	}
-	if err := validateKeyfileDigests(credentialCase.KeyfileMode, digestBytes); err != nil {
+	if err := validateKeyfileDigests(credentialCase.KeyfileMode, digestBytes, width); err != nil {
 		return err
 	}
 
@@ -410,15 +420,15 @@ func validateCredentialCase(credentialCase *credentialCaseInput) error {
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(normalCredentialInput(transcript), normalInput) {
+	if !bytes.Equal(normalCredentialInput(transcript, domain), normalInput) {
 		return errors.New("normal credential input mismatch")
 	}
 	return nil
 }
 
-func normalCredentialInput(transcript []byte) []byte {
+func normalCredentialInput(transcript []byte, domain string) []byte {
 	hasher := sha3.New512()
-	_, _ = hasher.Write([]byte(normalDomain))
+	_, _ = hasher.Write([]byte(domain))
 	_, _ = hasher.Write(transcript)
 	return hasher.Sum(nil)
 }
@@ -452,10 +462,10 @@ func validateCredentialShape(
 	return nil
 }
 
-func validateKeyfileDigests(keyfileMode uint8, digestBytes []byte) error {
-	digests := make([][]byte, 0, len(digestBytes)/32)
-	for offset := 0; offset < len(digestBytes); offset += 32 {
-		digest := digestBytes[offset : offset+32]
+func validateKeyfileDigests(keyfileMode uint8, digestBytes []byte, width int) error {
+	digests := make([][]byte, 0, len(digestBytes)/width)
+	for offset := 0; offset < len(digestBytes); offset += width {
+		digest := digestBytes[offset : offset+width]
 		for _, previous := range digests {
 			if bytes.Equal(previous, digest) {
 				return errors.New("duplicate keyfile digest")
@@ -497,16 +507,16 @@ func validateProfile(
 		expected = profileInput{
 			ID:               "paranoid-1",
 			ProfileID:        0x02,
-			SuiteID:          0x0002,
+			SuiteID:          0x8002,
 			Argon2Version:    argon2.Version,
 			Time:             8,
 			MemoryKiB:        1 << 20,
 			Parallelism:      8,
-			OutputBytes:      32,
+			OutputBytes:      64,
 			ArgonSaltHex:     "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
 			CredentialCaseID: "combined-unordered",
 			VolumeIDHex:      "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
-			VolumeKeyHex:     "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+			VolumeKeyHex:     "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
 		}
 	default:
 		return errors.New("unexpected profile index")
@@ -530,7 +540,7 @@ func validateProfile(
 	if _, err := decodeHex("volume ID", profile.VolumeIDHex, 32); err != nil {
 		return err
 	}
-	if _, err := decodeHex("volume key", profile.VolumeKeyHex, 32); err != nil {
+	if _, err := decodeHex("volume key", profile.VolumeKeyHex, int(profile.OutputBytes)); err != nil {
 		return err
 	}
 	if profile.ArgonSaltHex != expected.ArgonSaltHex ||
@@ -595,7 +605,7 @@ func generateFixture(
 				err,
 			)
 		}
-		if len(credentialRoot) != 32 {
+		if len(credentialRoot) != int(profile.OutputBytes) {
 			return nil, fmt.Errorf(
 				"vectorfixture: profile %s returned invalid root width",
 				profile.ID,
@@ -628,18 +638,22 @@ func deriveProfile(
 	if err != nil {
 		return profileFixture{}, err
 	}
-	volumeKey, err := decodeHex("volume key", profile.VolumeKeyHex, 32)
+	volumeKey, err := decodeHex("volume key", profile.VolumeKeyHex, int(profile.OutputBytes))
 	if err != nil {
 		return profileFixture{}, err
 	}
-	credentialPRK, err := hkdf.Extract(sha3.New256, credentialRoot, volumeID)
+	hashFunc := sha3.New256
+	if profile.SuiteID == 0x8002 {
+		hashFunc = sha3.New512
+	}
+	credentialPRK, err := hkdf.Extract(hashFunc, credentialRoot, volumeID)
 	if err != nil {
 		return profileFixture{}, fmt.Errorf(
 			"vectorfixture: credential Extract: %w",
 			err,
 		)
 	}
-	volumePRK, err := hkdf.Extract(sha3.New256, volumeKey, volumeID)
+	volumePRK, err := hkdf.Extract(hashFunc, volumeKey, volumeID)
 	if err != nil {
 		return profileFixture{}, fmt.Errorf(
 			"vectorfixture: volume Extract: %w",
@@ -691,8 +705,12 @@ func deriveRows(
 		default:
 			return nil, errors.New("vectorfixture: unknown schedule root")
 		}
+		hashFunc := sha3.New256
+		if scheduled.SuiteID == 0x8002 {
+			hashFunc = sha3.New512
+		}
 		key, err := hkdf.Expand(
-			sha3.New256,
+			hashFunc,
 			root,
 			string(info),
 			int(scheduled.OutputBytes),
@@ -723,8 +741,12 @@ func encodeInfo(row scheduleInput) ([]byte, error) {
 			return nil, errors.New("vectorfixture: HKDF label is not ASCII")
 		}
 	}
-	info := make([]byte, 0, len(hkdfDomain)+9+len(row.Label))
-	info = append(info, []byte(hkdfDomain)...)
+	domain := hkdfDomain
+	if row.SuiteID == 0x8002 {
+		domain = "Picocrypt-NG-Paranoid/PCV3/HKDF\x00"
+	}
+	info := make([]byte, 0, len(domain)+9+len(row.Label))
+	info = append(info, []byte(domain)...)
 	var encoded [2]byte
 	binary.BigEndian.PutUint16(encoded[:], 0x0003)
 	info = append(info, encoded[:]...)
@@ -784,7 +806,7 @@ func validateFixture(
 		credentialRoot, err := decodeHex(
 			"credential root",
 			actual.CredentialRootHex,
-			32,
+			int(profile.OutputBytes),
 		)
 		if err != nil {
 			return err

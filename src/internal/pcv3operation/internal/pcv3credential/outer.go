@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-const d1OuterRootDomain = "Picocrypt-NG/PCV3/D1C/outer/root\x00"
+const d1OuterRootDomain = forkDomain + "D1C/outer/root\x00"
 
 // D1Profile binds the hidden payload suite to the D1C format. Both profiles
 // use the same fixed Argon2id cost, independent of their stream/MAC choice.
@@ -16,7 +16,7 @@ type D1Profile uint16
 
 const (
 	D1ProfileStandard D1Profile = 0x0101
-	D1ProfileParanoid D1Profile = 0x0102
+	D1ProfileParanoid D1Profile = 0x8102
 	// Argon profile IDs and inner root markers occupy separate namespaces;
 	// the derived-root marker never invokes the KDF runner.
 	D1FixedKDFProfileID    uint8 = 0x03
@@ -45,11 +45,11 @@ func D1ProfileForSuite(suite Suite) D1Profile {
 }
 
 func fixedD1Profile() KDFProfile {
-	return KDFProfile{ID: D1FixedKDFProfileID, Argon2Version: 0x13, Time: 8, MemoryKiB: FixedKDFMemoryKiB, Parallelism: 8, SaltBytes: 16, OutputBytes: 32}
+	return KDFProfile{ID: D1FixedKDFProfileID, Argon2Version: 0x13, Time: 8, MemoryKiB: FixedKDFMemoryKiB, Parallelism: 8, SaltBytes: 16, OutputBytes: wideKeyBytes}
 }
 
 func d1ScheduleInfo(label string, profile D1Profile, role KeyRole) string {
-	info := []byte("Picocrypt-NG/PCV3/D1C/HKDF\x00")
+	info := []byte(forkDomain + "D1C/HKDF\x00")
 	var encoded [2]byte
 	for _, value := range []uint16{3, 1, uint16(profile)} {
 		binary.BigEndian.PutUint16(encoded[:], value)
@@ -66,12 +66,12 @@ func d1ScheduleInfo(label string, profile D1Profile, role KeyRole) string {
 type D1OuterCredentialLabel string
 
 const (
-	D1OuterCredentialWrapXChaCha20 D1OuterCredentialLabel = "outer/wrap/xchacha20" //nolint:gosec //gitleaks:allow // Public protocol label, not a credential.
-	D1OuterCredentialWrapSerpent   D1OuterCredentialLabel = "outer/wrap/serpent"   //nolint:gosec // Public protocol label, not a credential.
-	D1OuterCredentialWrapMAC       D1OuterCredentialLabel = "outer/wrap/mac"       //nolint:gosec // Public protocol label, not a credential.
-	D1InnerCredentialWrapXChaCha20 D1OuterCredentialLabel = "inner/wrap/xchacha20" //nolint:gosec // Public protocol label.
-	D1InnerCredentialWrapSerpent   D1OuterCredentialLabel = "inner/wrap/serpent"   //nolint:gosec // Public protocol label.
-	D1InnerCredentialWrapMAC       D1OuterCredentialLabel = "inner/wrap/mac"       //nolint:gosec // Public protocol label.
+	D1OuterCredentialWrapXChaCha20 D1OuterCredentialLabel = "outer/wrap/xchacha20"    //nolint:gosec //gitleaks:allow // Public protocol label, not a credential.
+	D1OuterCredentialWrapSerpent   D1OuterCredentialLabel = "outer/wrap/aes256-derive" //nolint:gosec // Public protocol label, not a credential.
+	D1OuterCredentialWrapMAC       D1OuterCredentialLabel = "outer/wrap/mac"          //nolint:gosec // Public protocol label, not a credential.
+	D1InnerCredentialWrapXChaCha20 D1OuterCredentialLabel = "inner/wrap/xchacha20"    //nolint:gosec // Public protocol label.
+	D1InnerCredentialWrapSerpent   D1OuterCredentialLabel = "inner/wrap/aes256-derive" //nolint:gosec // Public protocol label.
+	D1InnerCredentialWrapMAC       D1OuterCredentialLabel = "inner/wrap/mac"          //nolint:gosec // Public protocol label.
 )
 
 // D1OuterKeyLabel is one immutable D1 replica or body key purpose.
@@ -80,10 +80,10 @@ type D1OuterKeyLabel string
 const (
 	D1OuterReplicaMAC           D1OuterKeyLabel = "outer/replica/mac"
 	D1OuterPayloadXChaCha20     D1OuterKeyLabel = "outer/payload/xchacha20"
-	D1OuterPayloadSerpent       D1OuterKeyLabel = "outer/payload/serpent"
+	D1OuterPayloadSerpent       D1OuterKeyLabel = "outer/payload/aes256-derive"
 	D1OuterPayloadMAC           D1OuterKeyLabel = "outer/payload/mac"
 	D1OuterPayloadXNoncePrefix  D1OuterKeyLabel = "outer/payload/xnonce-prefix"
-	D1OuterPayloadSerpentPrefix D1OuterKeyLabel = "outer/payload/serpent-prefix"
+	D1OuterPayloadSerpentPrefix D1OuterKeyLabel = "outer/payload/aes256-iv-prefix"
 )
 
 // D1CreationSalts contains the two independent physical bootstrap salts.
@@ -384,7 +384,7 @@ func (keys *BorrowedD1OuterCredentialKeys) CopyKeyForProfile(profile D1Profile, 
 	if !state.active || state.material == nil {
 		return newOwnerError(OwnerErrorBorrowExpired)
 	}
-	if len(destination) != derivedKeyBytes {
+	if len(destination) != d1WrapKeyBytes(label) {
 		return newOwnerError(OwnerErrorDestination)
 	}
 	for index := range state.material.keys {
@@ -427,7 +427,7 @@ func (*BorrowedD1OuterKeys) GoString() string {
 // NewD1RootsOwner transfers two independently generated random roots. It is
 // the production bootstrap entry; missing roots or unknown profiles fail closed.
 func NewD1RootsOwner(outerKey, innerRoot []byte, profile D1Profile) (*D1OuterKeyOwner, error) {
-	if len(innerRoot) != derivedKeyBytes || profile.Suite() == 0 {
+	if len(innerRoot) != wideKeyBytes || profile.Suite() == 0 {
 		pcsecret.SecureZero(outerKey)
 		pcsecret.SecureZero(innerRoot)
 		return nil, newOwnerError(OwnerErrorInvalidRequest)
@@ -456,7 +456,7 @@ func (keys *BorrowedD1OuterKeys) CopyInnerRoot(destination []byte) error {
 	if !keys.state.active || keys.state.material == nil || keys.state.material.inner == nil {
 		return newOwnerError(OwnerErrorBorrowExpired)
 	}
-	if len(destination) != derivedKeyBytes {
+	if len(destination) != wideKeyBytes {
 		return newOwnerError(OwnerErrorDestination)
 	}
 	copy(destination, keys.state.material.inner.Bytes())
@@ -502,7 +502,7 @@ func (keys *BorrowedD1OuterKeys) CopyOuterKey(destination []byte) error {
 		state.material.key == nil || state.material.key.secret == nil {
 		return newOwnerError(OwnerErrorBorrowExpired)
 	}
-	if len(destination) != derivedKeyBytes {
+	if len(destination) != wideKeyBytes {
 		return newOwnerError(OwnerErrorDestination)
 	}
 	copy(destination, state.material.key.secret.Bytes())
@@ -736,7 +736,7 @@ func newD1OuterCredentialOwnerWith(
 	if (role != KeyRolePrimary && role != KeyRoleBackup) ||
 		len(salt) != kdfSaltBytes || extract == nil || expand == nil ||
 		material.root == nil || material.root.secret == nil ||
-		material.root.secret.Len() != credentialRootBytes {
+		material.root.secret.Len() != wideKeyBytes {
 		return nil, newScheduleError(
 			ScheduleErrorInvalidRequest,
 			SuiteParanoid1,
@@ -764,11 +764,11 @@ func newD1OuterCredentialOwnerWith(
 			returned, err = expand(
 				material.prk.secret.Bytes(),
 				d1ScheduleInfo(string(label), profile, role),
-				derivedKeyBytes,
+				d1WrapKeyBytes(label),
 			)
-			secret, err = ownProviderResult(
+			secret, err = ownProviderResultSized(
 				returned,
-				err,
+				err, d1WrapKeyBytes(label),
 				SuiteParanoid1,
 				index,
 				ScheduleErrorExpand,
@@ -820,8 +820,8 @@ func newD1RootsOwnerWith(
 	}()
 
 	if extract == nil || expand == nil || profile.Suite() == 0 ||
-		material.key.secret.Len() != derivedKeyBytes ||
-		material.inner == nil || material.inner.Len() != derivedKeyBytes {
+		material.key.secret.Len() != wideKeyBytes ||
+		material.inner == nil || material.inner.Len() != wideKeyBytes {
 		return nil, newScheduleError(
 			ScheduleErrorInvalidRequest,
 			SuiteParanoid1,
@@ -830,7 +830,7 @@ func newD1RootsOwnerWith(
 	}
 
 	rootContext := binary.BigEndian.AppendUint16([]byte(d1OuterRootDomain), uint16(profile))
-	rootSalt := sha3.Sum256(rootContext)
+	rootSalt := sha3.Sum512(rootContext)
 	returned, err := extract(material.key.secret.Bytes(), rootSalt[:])
 	secret, err := ownProviderResult(
 		returned,
@@ -885,6 +885,13 @@ func newD1RootsOwnerWith(
 	return owner, nil
 }
 
+func d1WrapKeyBytes(label D1OuterCredentialLabel) int {
+	if label == D1OuterCredentialWrapSerpent || label == D1InnerCredentialWrapSerpent {
+		return wideKeyBytes
+	}
+	return derivedKeyBytes
+}
+
 func fixedD1OuterCredentialLabels() [6]D1OuterCredentialLabel {
 	return [...]D1OuterCredentialLabel{
 		D1OuterCredentialWrapXChaCha20,
@@ -901,7 +908,7 @@ func fixedD1OuterKeyRequests() [7]d1OuterKeyRequest {
 		{D1OuterReplicaMAC, KeyRolePrimary, derivedKeyBytes},
 		{D1OuterReplicaMAC, KeyRoleBackup, derivedKeyBytes},
 		{D1OuterPayloadXChaCha20, KeyRoleNotReplica, derivedKeyBytes},
-		{D1OuterPayloadSerpent, KeyRoleNotReplica, derivedKeyBytes},
+		{D1OuterPayloadSerpent, KeyRoleNotReplica, wideKeyBytes},
 		{D1OuterPayloadMAC, KeyRoleNotReplica, derivedKeyBytes},
 		{D1OuterPayloadXNoncePrefix, KeyRoleNotReplica, 16},
 		{D1OuterPayloadSerpentPrefix, KeyRoleNotReplica, 8},

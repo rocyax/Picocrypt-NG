@@ -1,5 +1,8 @@
 # Picocrypt NG Architecture
 
+> Fork format changes (including D1 geometry and Paranoid keys) take precedence over the upstream descriptions below. See [Picocrypt NG Paranoid](fork/README.md).
+
+
 ## Package Structure
 
 ```

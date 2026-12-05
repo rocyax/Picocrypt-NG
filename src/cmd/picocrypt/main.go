@@ -1,13 +1,13 @@
-// Picocrypt NG v3.1
+// Picocrypt NG Paranoid v3.1
 // Copyright (c) Picocrypt NG developers
 // Released under GPL-3.0-only
-// https://github.com/Picocrypt-NG/Picocrypt-NG
+// https://github.com/rocyax/Picocrypt-NG
 //
-// Picocrypt NG is a secure file encryption tool that uses:
+// Picocrypt NG Paranoid encrypts files using:
 //   - Argon2id for password-based key derivation (memory-hard, GPU-resistant)
-//   - XChaCha20 for symmetric encryption (256-bit security, extended nonce)
+//   - XChaCha20 for symmetric encryption
 //   - BLAKE2b-512 for message authentication (or HMAC-SHA3 in paranoid mode)
-//   - Optional Serpent-CTR as second cipher layer (paranoid mode)
+//   - AES-256 + XChaCha20 in Paranoid mode
 //   - Reed-Solomon error correction for data recovery
 //   - Plausible deniability through nested encryption
 //

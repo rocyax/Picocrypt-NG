@@ -20,7 +20,7 @@ const (
 	metadataTestStandardCore   = "504356000003000100010000000004e0606162636465666768696a6b6c6d6e6f" +
 		"707172737475767778797a7b7c7d7e7f01010100000000000000000000000000" +
 		"00000000909192939495969798999a9b9c9d9e9f000000000000000000000033"
-	metadataTestParanoidEmptyCore = "50435600000300010002000000000458808182838485868788898a8b8c8d8e8f" +
+	metadataTestParanoidEmptyCore = "50435600000300018001000000000458808182838485868788898a8b8c8d8e8f" +
 		"909192939495969798999a9b9c9d9e9f01010100000000000000000000000000" +
 		"00000000a0a1a2a3a4a5a6a7a8a9aaabacadaeafc0c1c2c3c4c5c6c700000000"
 	metadataTestMaximumCore = "5043560000030001000100000001a340606162636465666768696a6b6c6d6e6f" +
@@ -708,7 +708,7 @@ func metadataTestAuthority(
 	if err != nil || len(coreBytes) != 96 {
 		t.Fatalf("decode TEST ONLY logical core: length %d, error %v", len(coreBytes), err)
 	}
-	decodedCapsule := make([]byte, decodedCapsuleLength)
+	decodedCapsule := make([]byte, paranoidCapsuleLength)
 	copy(decodedCapsule, coreBytes)
 	candidate := decodeCandidate(decodedCapsule)
 	clear(coreBytes)

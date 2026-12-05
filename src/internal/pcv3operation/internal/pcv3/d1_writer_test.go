@@ -29,7 +29,7 @@ func TestD1WritePlanReusesCanonicalNormalGeometry(t *testing.T) {
 	const wantNormalLength = int64(2232)
 	const wantOuterPlaintextLength = uint64(2248)
 	const wantOuterBodyLength = uint64(2312)
-	const wantD1Length = uint64(2952)
+	const wantD1Length = uint64(3080)
 	if plan.normal.geometry.fileSize != wantNormalLength ||
 		plan.outer.plaintextLength != wantOuterPlaintextLength ||
 		plan.outer.bodyLength != wantOuterBodyLength ||
@@ -637,7 +637,7 @@ func TestD1WriterCreateCleanupWarningPreservesSealedPublicationResult(t *testing
 
 const (
 	d1CreationTestOuterKeySeed  = 0x85
-	d1CreationOuterEntropyBytes = 256
+	d1CreationOuterEntropyBytes = 352
 )
 
 type d1CreationTestFixture struct {

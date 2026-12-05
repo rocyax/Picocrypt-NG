@@ -30,9 +30,9 @@ func TestBridgeIndependentPCV3ProductionFixtures(t *testing.T) {
 		name, checksum string
 		mode           int
 	}{
-		{"normal.pcv", "a468f66c81849b03c58312acf7f2f90677e317ad200820e90ec38da5b0459bcb", 0},
-		{"d1-standard.pcv", "22fda4fbe068d85f41d8fe22857320172c67fc5ba806823ce57bdd1072b113bf", 2},
-		{"d1.pcv", "487a18056597d97e36ebcaf70aed25ec9cdbd306803ebaf618eba186e05d00bd", 2},
+		{"normal.pcv", "ed9f1c22d949f4839b8d8246e65b4c66aa307e9f6d7803cc732c4e499dba129a", 0},
+		{"d1-standard.pcv", "67f4df58b0ba8553684d58d8f860e452c5962b064ffc1304b8a4c58f6a093d21", 2},
+		{"d1.pcv", "743712ad9e907ac673ddcb723e397135ce7ffb4f5b80e36d332c1c1789ac8f95", 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			keys := js.Global().Get("Array").New()
@@ -70,7 +70,7 @@ func TestBridgeEmptyPCV3ProductionRoundTrip(t *testing.T) {
 }
 
 func TestBridgePCV3FinalDamageNeverPublishesPlaintext(t *testing.T) {
-	volume := frozenBrowserFile(t, "normal.pcv", "a468f66c81849b03c58312acf7f2f90677e317ad200820e90ec38da5b0459bcb")
+	volume := frozenBrowserFile(t, "normal.pcv", "ed9f1c22d949f4839b8d8246e65b4c66aa307e9f6d7803cc732c4e499dba129a")
 	volume[len(volume)-1008-1] ^= 0x80
 	keys := js.Global().Get("Array").New()
 	keys.Call("push", mkU8Den(frozenBrowserFile(t, "keyfile-alpha.bin", "2300d62bf2bb24b5cfd294337ce09e851b99f1f1598c17bd3c064c221991e7e1")))

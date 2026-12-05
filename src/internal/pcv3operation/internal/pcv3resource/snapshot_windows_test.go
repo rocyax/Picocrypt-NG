@@ -23,19 +23,18 @@ func validWindowsSnapshotFacts() windowsSnapshotFacts {
 			availableVirtual:  8_192 * windowsTestMiB,
 		},
 		privateCommit: 256 * windowsTestMiB,
-		outsideJob:    true,
 	}
 }
 
 func TestWindowsSnapshotRejectsJobMembershipChangeDuringMemoryReads(t *testing.T) {
 	facts := validWindowsSnapshotFacts()
-	outsideJob := true
+	inJob := false
 	snapshot := observeWindowsSnapshot(
 		context.Background(),
-		func() bool { return outsideJob },
+		func() (bool, bool) { return inJob, true },
 		func() (memoryStatusEx, bool) { return facts.status, true },
 		func() (uint64, bool) {
-			outsideJob = false
+			inJob = true
 			return facts.privateCommit, true
 		},
 	)
@@ -141,12 +140,6 @@ func TestWindowsSnapshotNormalizationFailsClosedOnUncertainFacts(t *testing.T) {
 			name: "overflow-sized footprint exceeds finite commit limit",
 			mutate: func(facts *windowsSnapshotFacts) {
 				facts.privateCommit = math.MaxUint64
-			},
-		},
-		{
-			name: "job association or membership uncertainty cannot prove ancestor headroom",
-			mutate: func(facts *windowsSnapshotFacts) {
-				facts.outsideJob = false
 			},
 		},
 	}

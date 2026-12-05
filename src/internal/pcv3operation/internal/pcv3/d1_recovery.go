@@ -690,7 +690,7 @@ func recoverD1Inner(
 	innerRequest.budget = request.budget
 	var innerSelection recoverySelection
 	var selectionErr error
-	var innerRoot [32]byte
+	var innerRoot [64]byte
 	defer pcv3crypto.SecureZero(innerRoot[:])
 	var profile pcv3credential.D1Profile
 	if err := selection.analysis.candidate.withOuterKeys(ctx, func(keys *pcv3credential.BorrowedD1OuterKeys) error {

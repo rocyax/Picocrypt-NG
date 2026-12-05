@@ -5,7 +5,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/Picocrypt/infectious"
 	"io"
+	"sync"
 )
 
 const (
@@ -262,28 +264,42 @@ func inspectCapsuleCandidateMode(codecs *pcencoding.RSCodecs, encoded []byte, ro
 		return Candidate{}, err
 	}
 	defer clear(decoded[:])
-	candidate, err := validateDecodedCapsule(decoded[:], role, derivedRoot)
+	suite := Suite(binary.BigEndian.Uint16(decoded[8:10]))
+	candidate, err := validateDecodedCapsule(decoded[:capsuleLengthForSuite(suite)], role, derivedRoot)
 	if err != nil {
 		return Candidate{}, err
 	}
 	return candidate, nil
 }
 
-func decodeCapsule(codecs *pcencoding.RSCodecs, encoded []byte) ([decodedCapsuleLength]byte, error) {
+// The fork packs 32 extra bytes into the last 192-byte lane. The suite in
+// the independently corrected first lane selects the last lane codec.
+var paranoidCapsuleLastLane = sync.OnceValues(func() (*infectious.FEC, error) { return infectious.NewFEC(96, 192) })
+
+func decodeCapsule(codecs *pcencoding.RSCodecs, encoded []byte) ([paranoidCapsuleLength]byte, error) {
 	defer clear(encoded)
-	var decoded [decodedCapsuleLength]byte
+	var decoded [paranoidCapsuleLength]byte
 	if len(encoded) != int(backupCapsuleLength) {
 		return decoded, NewInvalidStructureError(StageCapsuleRS)
 	}
 	for lane := range 5 {
 		start := lane * codecs.RS64.Total()
-		laneDecoded, err := pcencoding.Decode(codecs.RS64, encoded[start:start+codecs.RS64.Total()], false)
+		codec := codecs.RS64
+		if lane == 4 && Suite(binary.BigEndian.Uint16(decoded[8:10])) == SuiteParanoid {
+			var err error
+			codec, err = paranoidCapsuleLastLane()
+			if err != nil {
+				clear(decoded[:])
+				return decoded, NewInvalidStructureError(StageCapsuleRS)
+			}
+		}
+		laneDecoded, err := pcencoding.Decode(codec, encoded[start:start+codecs.RS64.Total()], false)
 		if err != nil {
 			clear(laneDecoded)
 			clear(decoded[:])
 			return decoded, NewInvalidStructureError(StageCapsuleRS)
 		}
-		copy(decoded[lane*codecs.RS64.Required():(lane+1)*codecs.RS64.Required()], laneDecoded)
+		copy(decoded[lane*codecs.RS64.Required():], laneDecoded)
 		clear(laneDecoded)
 	}
 	return decoded, nil

@@ -65,13 +65,20 @@ type normalWriteMaterial interface {
 }
 
 type normalWriteKeys struct {
-	volumeKey        [32]byte
+	volumeKey        [64]byte
 	capsuleWrap      [2]capsuleWrapKeys
 	replicaMAC       [2][32]byte
 	metadataMAC      [32]byte
 	payloadXChaCha20 [32]byte
-	payloadSerpent   [32]byte
+	payloadSerpent   [64]byte
 	payloadMAC       [32]byte
+}
+
+func normalKeyBytes(label pcv3credential.KeyLabel) uint16 {
+	if label == pcv3credential.KeyLabelCredentialWrapSerpent || label == pcv3credential.KeyLabelVolumePayloadSerpent {
+		return 64
+	}
+	return 32
 }
 
 // normalWriteKeyRequests is the canonical key set consumed by the sole normal
@@ -79,7 +86,7 @@ type normalWriteKeys struct {
 // owner instead of maintaining a second writer-specific schedule.
 func normalWriteKeyRequests(suite Suite) ([]pcv3credential.KeyRequest, bool) {
 	request := func(label pcv3credential.KeyLabel, role pcv3credential.KeyRole) pcv3credential.KeyRequest {
-		return pcv3credential.KeyRequest{Label: label, Role: role, OutputBytes: 32}
+		return pcv3credential.KeyRequest{Label: label, Role: role, OutputBytes: normalKeyBytes(label)}
 	}
 	requests := []pcv3credential.KeyRequest{
 		request(pcv3credential.KeyLabelCredentialWrapXChaCha20, pcv3credential.KeyRolePrimary),
@@ -228,7 +235,7 @@ func (material ownerNormalWriteMaterial) copyKeys(
 		if borrowed == nil {
 			return errInvalidNormalWriteRequest
 		}
-		if err := borrowed.CopyVolumeKey(destination.volumeKey[:]); err != nil {
+		if err := borrowed.CopyVolumeKey(destination.volumeKey[:volumeKeyBytes(suite)]); err != nil {
 			return err
 		}
 		for role := CapsuleRolePrimary; role <= CapsuleRoleBackup; role++ {
@@ -307,7 +314,7 @@ func copyNormalWriteKey(
 	destination []byte,
 ) error {
 	return borrowed.CopyKey(
-		pcv3credential.KeyRequest{Label: label, Role: role, OutputBytes: 32},
+		pcv3credential.KeyRequest{Label: label, Role: role, OutputBytes: normalKeyBytes(label)},
 		destination,
 	)
 }
@@ -640,15 +647,15 @@ func encodeNormalWriteCapsule(
 	switch candidate.core.suite {
 	case SuiteStandard:
 		err = pcv3stream.PCV3WrapStandard1(
-			candidate.wrappedVolumeKey[:],
-			keys.volumeKey[:],
+			candidate.wrappedVolumeKey[:volumeKeyBytes(candidate.core.suite)],
+			keys.volumeKey[:volumeKeyBytes(candidate.core.suite)],
 			keys.capsuleWrap[role].xChaCha20[:],
 			candidate.wrapNonce[:],
 		)
 	case SuiteParanoid:
 		err = pcv3stream.PCV3WrapParanoid1(
-			candidate.wrappedVolumeKey[:],
-			keys.volumeKey[:],
+			candidate.wrappedVolumeKey[:volumeKeyBytes(candidate.core.suite)],
+			keys.volumeKey[:volumeKeyBytes(candidate.core.suite)],
 			keys.capsuleWrap[role].xChaCha20[:],
 			candidate.wrapNonce[:],
 			keys.capsuleWrap[role].serpent[:],
@@ -678,21 +685,30 @@ func encodeNormalWriteCapsule(
 	copy(candidate.wrapTag[:], wrapTag[:])
 	pcv3crypto.SecureZero(wrapTag[:])
 
-	var decoded [decodedCapsuleLength]byte
+	var decoded [paranoidCapsuleLength]byte
 	defer pcv3crypto.SecureZero(decoded[:])
 	coreBytes := logicalCoreBytes(candidate.core)
 	prefix := capsulePrefixBytes(*candidate)
 	defer pcv3crypto.SecureZero(coreBytes[:])
 	defer pcv3crypto.SecureZero(prefix[:])
 	copy(decoded[0:96], coreBytes[:])
-	copy(decoded[96:192], prefix[:])
-	copy(decoded[192:256], candidate.replicaTag[:])
-	copy(decoded[256:320], candidate.wrapTag[:])
+	end := 96 + len(prefix)
+	copy(decoded[96:end], prefix)
+	copy(decoded[end:end+64], candidate.replicaTag[:])
+	copy(decoded[end+64:end+128], candidate.wrapTag[:])
 	for lane := range 5 {
+		codec := codecs.RS64
+		if lane == 4 && candidate.core.suite == SuiteParanoid {
+			var err error
+			codec, err = paranoidCapsuleLastLane()
+			if err != nil {
+				return encoded, newNormalWriteFailure(StageCapsuleRS, errNormalWriteRS)
+			}
+		}
 		if err := pcencoding.EncodeInto(
 			encoded[lane*192:(lane+1)*192],
-			codecs.RS64,
-			decoded[lane*64:(lane+1)*64],
+			codec,
+			decoded[lane*64:lane*64+codec.Required()],
 		); err != nil {
 			pcv3crypto.SecureZero(encoded[:])
 			return encoded, newNormalWriteFailure(StageCapsuleRS, errNormalWriteRS)

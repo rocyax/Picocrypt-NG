@@ -147,8 +147,9 @@ func browserJSWithinBudget(input, output, factors uint64) bool {
 // browserKDFWithinBudget enforces only the bounded Go address-space policy. It
 // is not an observation or guarantee of physical browser/host RAM availability.
 func browserKDFWithinBudget(p pcv3credential.KDFProfile, heap, pending uint64) bool {
-	valid := p.Argon2Version == 19 && p.MemoryKiB == 1048576 && p.SaltBytes == 16 && p.OutputBytes == 32 &&
-		((p.ID == 1 && p.Time == 4 && p.Parallelism == 4) || ((p.ID == 2 || p.ID == 3) && p.Time == 8 && p.Parallelism == 8))
+	valid := p.Argon2Version == 19 && p.MemoryKiB == pcv3credential.FixedKDFMemoryKiB && p.SaltBytes == 16 &&
+		((p.ID == 1 && p.Time == 4 && p.Parallelism == 4 && p.OutputBytes == 32) ||
+			((p.ID == 2 || p.ID == pcv3credential.D1FixedKDFProfileID) && p.Time == 8 && p.Parallelism == 8 && p.OutputBytes == 64))
 	return valid && pending <= BrowserMaxPCV3VolumeBytes && kdfgate.BrowserKDFWithinBudget(heap, pending)
 }
 

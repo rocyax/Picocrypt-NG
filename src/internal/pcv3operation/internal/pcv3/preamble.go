@@ -24,8 +24,8 @@ const (
 type Suite uint16
 
 const (
-	SuiteStandard Suite = iota + 1
-	SuiteParanoid
+	SuiteStandard Suite = 1
+	SuiteParanoid Suite = 0x8002
 )
 
 // Preamble is the structurally valid, unauthenticated normal-PCV preamble.

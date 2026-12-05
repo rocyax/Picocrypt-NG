@@ -19,7 +19,7 @@ func TestParsePreamble(t *testing.T) {
 	}{
 		{name: "minimum Standard header", suite: 1, frontHeader: 1112},
 		{name: "aligned two-block Standard header", suite: 1, frontHeader: 1248},
-		{name: "maximum Paranoid RS header", suite: 2, flags: 1, frontHeader: 107328},
+		{name: "maximum Paranoid RS header", suite: 0x8002, flags: 1, frontHeader: 107328},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			preamble, err := pcv3.ParsePreamble(admitted, preambleRemainder(3, 1, test.suite, test.flags, test.frontHeader))
@@ -96,7 +96,7 @@ func TestValidateDecodedCapsule(t *testing.T) {
 		{
 			name: "Paranoid permits zero writer-random IVs", role: pcv3.CapsuleRolePrimary,
 			mutate: func(decoded []byte) {
-				binary.BigEndian.PutUint16(decoded[8:10], 2)
+				binary.BigEndian.PutUint16(decoded[8:10], 0x8002)
 				binary.BigEndian.PutUint16(decoded[10:12], 1)
 				decoded[99] = 2
 			},
@@ -106,7 +106,7 @@ func TestValidateDecodedCapsule(t *testing.T) {
 		{
 			name: "Paranoid accepts generated IV bytes", role: pcv3.CapsuleRolePrimary,
 			mutate: func(decoded []byte) {
-				binary.BigEndian.PutUint16(decoded[8:10], 2)
+				binary.BigEndian.PutUint16(decoded[8:10], 0x8002)
 				decoded[48] = 2
 				decoded[84] = 1
 				decoded[99] = 2
@@ -169,6 +169,9 @@ func TestValidateDecodedCapsule(t *testing.T) {
 			decoded := validDecodedCapsule()
 			if test.mutate != nil {
 				test.mutate(decoded)
+			}
+			if test.wantKDF == pcv3.KDFProfileParanoid {
+				decoded = append(decoded, make([]byte, 32)...)
 			}
 			candidate, err := pcv3.ValidateDecodedCapsule(decoded, test.role)
 			if err != nil {
@@ -234,7 +237,7 @@ func TestValidateDecodedCapsule(t *testing.T) {
 		{name: "second capsule reserved byte", mutate: func(value []byte) { value[103] = 1 }},
 		{name: "KDF profile disagrees with Standard suite", mutate: func(value []byte) { value[99] = 2 }},
 		{name: "KDF profile disagrees with Paranoid suite", mutate: func(value []byte) {
-			binary.BigEndian.PutUint16(value[8:10], 2)
+			binary.BigEndian.PutUint16(value[8:10], 0x8002)
 			value[99] = 1
 		}},
 		{name: "unknown credential mode", mutate: func(value []byte) { value[97] = 4 }},

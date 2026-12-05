@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	reproductionInputSHA  = "a1891d0b780d94213e4b2af38635d1d2fefec1aaa68200714246062b39db94de"
-	reproductionOutputSHA = "17e39ae0474b4351e1e9978b4fc8f98e640f700a34e4af110d6b728e95235b83"
-	reproductionSourceSHA = "04ab368f13b36a46ef4d52be616c292068afdfbae69a3f9c191bf0ed85fc2d1f"
+	reproductionInputSHA  = "f0b735752f37ad7742016c786112800c4e90618e1b0f12e043ad015c6d63c608"
+	reproductionOutputSHA = "cfc606af8d0cc7419546b3e4252ff43800a41178e4240d3cb03897fdd3f58bb6"
+	reproductionSourceSHA = "e8c6de9b71d6a676931db9582a484c2411c374638cc23328468b14bcdd1985da"
 	reproductionNotice    = "PUBLIC DETERMINISTIC PCV3 TEST DATA; NOT SECRET OR OPERATIONAL CREDENTIALS OR KEYS"
 )
 
@@ -183,10 +183,10 @@ func TestKDFLiteralFixtureReproduction(t *testing.T) {
 	}
 	if output.Provenance.InputSHA256 != reproductionInputSHA ||
 		output.Provenance.GeneratorSHA256 != reproductionSourceSHA ||
-		output.Provenance.GoVersion != "go1.26.5" ||
-		output.Provenance.XCryptoVersion != "v0.54.0" ||
+		output.Provenance.GoVersion != "go1.27.4" ||
+		output.Provenance.XCryptoVersion != "v0.59.0" ||
 		output.Provenance.XCryptoChecksum !=
-			"h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=" {
+			"h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c=" {
 		t.Fatalf("immutable fixture provenance changed: %+v", output.Provenance)
 	}
 
@@ -202,7 +202,7 @@ func TestKDFLiteralFixtureReproduction(t *testing.T) {
 			len(credentialCase.TranscriptHex)/2,
 		)
 		transcript := &CanonicalTranscript{
-			secret: pcsecret.SecretFrom(transcriptBytes),
+			secret: pcsecret.SecretFrom(transcriptBytes), wide: credentialCase.ID == "combined-unordered",
 		}
 		normalInput, err := NewCredentialInputNormal(transcript)
 		if err != nil {
@@ -284,13 +284,13 @@ func TestKDFLiteralFixtureReproduction(t *testing.T) {
 			t,
 			"provided Argon2id output "+expected.ID,
 			expected.CredentialRootHex,
-			32,
+			suite.RootBytes(),
 		)
 		volumeKeyBytes := decodeReproductionHex(
 			t,
 			"VolumeKey "+expected.ID,
 			source.VolumeKeyHex,
-			32,
+			suite.RootBytes(),
 		)
 		volumeID := decodeReproductionHex(
 			t,
@@ -370,13 +370,13 @@ func TestKDFLiteralFixtureReproduction(t *testing.T) {
 			t,
 			"CredentialPRK "+expected.ID,
 			expected.CredentialPRKHex,
-			32,
+			suite.RootBytes(),
 		)
 		wantVolumePRK := decodeReproductionHex(
 			t,
 			"VolumePRK "+expected.ID,
 			expected.VolumePRKHex,
-			32,
+			suite.RootBytes(),
 		)
 		if !bytes.Equal(
 			material.credentialPRK.secret.Bytes(),
@@ -404,7 +404,7 @@ func TestKDFLiteralFixtureReproduction(t *testing.T) {
 				t,
 				"expanded key "+expected.Rows[i].ID,
 				expected.Rows[i].ExpandOutputHex,
-				32,
+				int(rows[i].request.OutputBytes),
 			)
 			if material.keys[i].row != rows[i] ||
 				!bytes.Equal(material.keys[i].secret.Bytes(), wantKey) {

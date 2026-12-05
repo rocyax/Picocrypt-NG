@@ -24,12 +24,16 @@ func literalRowsForSuite(t *testing.T, suite Suite) []literalScheduleRow {
 		label string,
 		role uint8,
 	) literalScheduleRow {
+		width := uint16(32)
+		if label == "credential/wrap/aes256-derive" || label == "volume/payload/aes256-derive" {
+			width = 64
+		}
 		return literalScheduleRow{
 			root: root,
 			request: KeyRequest{
 				Label:       KeyLabel(label),
 				Role:        KeyRole(role),
-				OutputBytes: 32,
+				OutputBytes: width,
 			},
 		}
 	}
@@ -46,19 +50,19 @@ func literalRowsForSuite(t *testing.T, suite Suite) []literalScheduleRow {
 			row(scheduleRoot(2), "volume/payload/xchacha20", 0xff),
 			row(scheduleRoot(2), "volume/payload/mac", 0xff),
 		}
-	case Suite(0x0002):
+	case Suite(0x8002):
 		return []literalScheduleRow{
 			row(scheduleRoot(1), "credential/wrap/xchacha20", 0x00),
 			row(scheduleRoot(1), "credential/wrap/xchacha20", 0x01),
-			row(scheduleRoot(1), "credential/wrap/serpent", 0x00),
-			row(scheduleRoot(1), "credential/wrap/serpent", 0x01),
+			row(scheduleRoot(1), "credential/wrap/aes256-derive", 0x00),
+			row(scheduleRoot(1), "credential/wrap/aes256-derive", 0x01),
 			row(scheduleRoot(1), "credential/wrap/mac", 0x00),
 			row(scheduleRoot(1), "credential/wrap/mac", 0x01),
 			row(scheduleRoot(2), "volume/replica/mac", 0x00),
 			row(scheduleRoot(2), "volume/replica/mac", 0x01),
 			row(scheduleRoot(2), "volume/metadata/mac", 0xff),
 			row(scheduleRoot(2), "volume/payload/xchacha20", 0xff),
-			row(scheduleRoot(2), "volume/payload/serpent", 0xff),
+			row(scheduleRoot(2), "volume/payload/aes256-derive", 0xff),
 			row(scheduleRoot(2), "volume/payload/mac", 0xff),
 		}
 	default:
@@ -140,17 +144,17 @@ func testSuccessfulSeams(
 	extractCalls *int,
 	expandCalls *int,
 ) (hkdfExtractor, hkdfExpander) {
-	return func([]byte, []byte) ([]byte, error) {
+	return func(root, _ []byte) ([]byte, error) {
 			*extractCalls++
 			return bytes.Repeat(
 				[]byte{byte(0xc0 + *extractCalls)},
-				testKeyBytes,
+				len(root),
 			), nil
-		}, func([]byte, string, int) ([]byte, error) {
+		}, func(_ []byte, _ string, width int) ([]byte, error) {
 			*expandCalls++
 			return bytes.Repeat(
 				[]byte{byte(0xe0 + *expandCalls)},
-				testKeyBytes,
+				width,
 			), nil
 		}
 }
@@ -439,20 +443,20 @@ func frozenScheduleInfoForSuite(t *testing.T, suite Suite) []string {
 			"5069636f63727970742d4e472f504356332f484b444600000300010001ff0018766f6c756d652f7061796c6f61642f786368616368613230",
 			"5069636f63727970742d4e472f504356332f484b444600000300010001ff0012766f6c756d652f7061796c6f61642f6d6163",
 		}
-	case Suite(0x0002):
+	case Suite(0x8002):
 		return []string{
-			"5069636f63727970742d4e472f504356332f484b44460000030001000200001963726564656e7469616c2f777261702f786368616368613230",
-			"5069636f63727970742d4e472f504356332f484b44460000030001000201001963726564656e7469616c2f777261702f786368616368613230",
-			"5069636f63727970742d4e472f504356332f484b44460000030001000200001763726564656e7469616c2f777261702f73657270656e74",
-			"5069636f63727970742d4e472f504356332f484b44460000030001000201001763726564656e7469616c2f777261702f73657270656e74",
-			"5069636f63727970742d4e472f504356332f484b44460000030001000200001363726564656e7469616c2f777261702f6d6163",
-			"5069636f63727970742d4e472f504356332f484b44460000030001000201001363726564656e7469616c2f777261702f6d6163",
-			"5069636f63727970742d4e472f504356332f484b444600000300010002000012766f6c756d652f7265706c6963612f6d6163",
-			"5069636f63727970742d4e472f504356332f484b444600000300010002010012766f6c756d652f7265706c6963612f6d6163",
-			"5069636f63727970742d4e472f504356332f484b444600000300010002ff0013766f6c756d652f6d657461646174612f6d6163",
-			"5069636f63727970742d4e472f504356332f484b444600000300010002ff0018766f6c756d652f7061796c6f61642f786368616368613230",
-			"5069636f63727970742d4e472f504356332f484b444600000300010002ff0016766f6c756d652f7061796c6f61642f73657270656e74",
-			"5069636f63727970742d4e472f504356332f484b444600000300010002ff0012766f6c756d652f7061796c6f61642f6d6163",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800200001963726564656e7469616c2f777261702f786368616368613230",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800201001963726564656e7469616c2f777261702f786368616368613230",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800200001d63726564656e7469616c2f777261702f6165733235362d646572697665",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800201001d63726564656e7469616c2f777261702f6165733235362d646572697665",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800200001363726564656e7469616c2f777261702f6d6163",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b44460000030001800201001363726564656e7469616c2f777261702f6d6163",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002000012766f6c756d652f7265706c6963612f6d6163",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002010012766f6c756d652f7265706c6963612f6d6163",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff0013766f6c756d652f6d657461646174612f6d6163",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff0018766f6c756d652f7061796c6f61642f786368616368613230",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff001c766f6c756d652f7061796c6f61642f6165733235362d646572697665",
+			"5069636f63727970742d4e472d506172616e6f69642f504356332f484b444600000300018002ff0012766f6c756d652f7061796c6f61642f6d6163",
 		}
 	default:
 		t.Fatalf("test has no frozen Info rows for suite %#04x", suite)
@@ -462,7 +466,7 @@ func frozenScheduleInfoForSuite(t *testing.T, suite Suite) []string {
 
 func TestScheduleExactRows(t *testing.T) {
 	total := 0
-	for _, suite := range []Suite{Suite(0x0001), Suite(0x0002)} {
+	for _, suite := range []Suite{Suite(0x0001), Suite(0x8002)} {
 		expected := literalRowsForSuite(t, suite)
 		rows, err := fixedScheduleForSuite(suite)
 		if err != nil {
@@ -503,7 +507,7 @@ func TestScheduleExactRows(t *testing.T) {
 		t.Fatalf("global schedule row count = %d; want 21", total)
 	}
 
-	for _, suite := range []Suite{Suite(0x0001), Suite(0x0002)} {
+	for _, suite := range []Suite{Suite(0x0001), Suite(0x8002)} {
 		rows, err := fixedScheduleForSuite(suite)
 		if err != nil {
 			t.Fatalf("load suite %#04x for Info: %v", suite, err)
@@ -554,10 +558,10 @@ func TestScheduleCardinalityBoundaries(t *testing.T) {
 		{name: "Standard one", suite: 0x0001, count: 1, wantExpand: 1},
 		{name: "Standard maximum", suite: 0x0001, count: 9, wantExpand: 9},
 		{name: "Standard maximum plus one", suite: 0x0001, count: 10, wantCode: ScheduleErrorCardinality},
-		{name: "Paranoid zero", suite: 0x0002, count: 0, wantCode: ScheduleErrorCardinality},
-		{name: "Paranoid one", suite: 0x0002, count: 1, wantExpand: 1},
-		{name: "Paranoid maximum", suite: 0x0002, count: 12, wantExpand: 12},
-		{name: "Paranoid maximum plus one", suite: 0x0002, count: 13, wantCode: ScheduleErrorCardinality},
+		{name: "Paranoid zero", suite: 0x8002, count: 0, wantCode: ScheduleErrorCardinality},
+		{name: "Paranoid one", suite: 0x8002, count: 1, wantExpand: 1},
+		{name: "Paranoid maximum", suite: 0x8002, count: 12, wantExpand: 12},
+		{name: "Paranoid maximum plus one", suite: 0x8002, count: 13, wantCode: ScheduleErrorCardinality},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -592,7 +596,7 @@ func TestScheduleCardinalityBoundaries(t *testing.T) {
 				t.Fatalf("validated rows = %v; want %d", schedule, test.count)
 			}
 
-			root, key, rootOwner, keyOwner, rootAlias, keyAlias := testRootOwners(0x41, 32, 0x42, 32)
+			root, key, rootOwner, keyOwner, rootAlias, keyAlias := testRootOwners(0x41, test.suite.RootBytes(), 0x42, test.suite.RootBytes())
 			extractCalls := 0
 			expandCalls := 0
 			extract, expand := testSuccessfulSeams(&extractCalls, &expandCalls)
@@ -692,7 +696,7 @@ func TestScheduleRejectsBeforeExpand(t *testing.T) {
 			suite: 0x0001,
 			requests: func(*testing.T) []KeyRequest {
 				return []KeyRequest{{
-					Label:       "credential/wrap/serpent",
+					Label:       "credential/wrap/aes256-derive",
 					Role:        0x00,
 					OutputBytes: 32,
 				}}
@@ -704,7 +708,7 @@ func TestScheduleRejectsBeforeExpand(t *testing.T) {
 			suite: 0x0001,
 			requests: func(*testing.T) []KeyRequest {
 				return []KeyRequest{{
-					Label:       "volume/payload/serpent",
+					Label:       "volume/payload/aes256-derive",
 					Role:        0xff,
 					OutputBytes: 32,
 				}}
@@ -884,7 +888,7 @@ func runIndependentSchedule(
 	if err != nil {
 		t.Fatalf("validate independent schedule: %v", err)
 	}
-	root, key, _, _, _, _ := testRootOwners(0x61, 32, 0x62, 32)
+	root, key, _, _, _, _ := testRootOwners(0x61, suite.RootBytes(), 0x62, suite.RootBytes())
 	extractCalls := 0
 	var calls []recordedExpand
 	material, err := deriveKeyMaterialWith(
@@ -896,7 +900,7 @@ func runIndependentSchedule(
 			extractCalls++
 			return bytes.Repeat(
 				[]byte{byte(0xc0 + extractCalls)},
-				testKeyBytes,
+				suite.RootBytes(),
 			), nil
 		},
 		func(prk []byte, info string, length int) ([]byte, error) {
@@ -907,10 +911,10 @@ func runIndependentSchedule(
 			})
 			// This is a routing marker, not an HKDF oracle. Its only purpose is
 			// to make a shared stream or order-dependent routing observable.
-			hasher := sha3.New256()
+			hasher := sha3.New512()
 			_, _ = hasher.Write(prk)
 			_, _ = hasher.Write([]byte(info))
-			return hasher.Sum(nil), nil
+			return hasher.Sum(nil)[:length], nil
 		},
 	)
 	if err != nil || material == nil {
@@ -963,7 +967,7 @@ func requireIndependentScheduleInfo(
 }
 
 func TestScheduleIndependentExpand(t *testing.T) {
-	for _, suite := range []Suite{0x0001, 0x0002} {
+	for _, suite := range []Suite{0x0001, 0x8002} {
 		t.Run(fmt.Sprintf("suite-%04x", suite), func(t *testing.T) {
 			requests := literalRequestsForSuite(t, suite)
 			forward, forwardCalls := runIndependentSchedule(t, suite, requests)
@@ -1015,7 +1019,7 @@ func TestScheduleIndependentExpand(t *testing.T) {
 			rows := literalRowsForSuite(t, suite)
 			requireIndependentScheduleInfo(t, forwardCalls)
 			for i, call := range forwardCalls {
-				if call.length != 32 {
+				if call.length != int(rows[i].request.OutputBytes) {
 					t.Fatalf("Expand %d length = %d; want 32", i, call.length)
 				}
 				wantPRK := byte(0xc1)
@@ -1024,7 +1028,7 @@ func TestScheduleIndependentExpand(t *testing.T) {
 				}
 				if !bytes.Equal(
 					call.prk,
-					bytes.Repeat([]byte{wantPRK}, 32),
+					bytes.Repeat([]byte{wantPRK}, suite.RootBytes()),
 				) {
 					t.Fatalf(
 						"Expand %d PRK = %x; want root marker %02x",

@@ -71,8 +71,8 @@ func TestWriteNormalRecordsRSFullRecordFrozenBytesAndBodyFailures(t *testing.T) 
 	frozen := assembleRecordFixturePayload(t, fixture)
 	literalKeys := recordFixtureFile(t, fixture.KeysFile)
 	defer pcv3crypto.SecureZero(literalKeys)
-	if len(literalKeys) != 96 {
-		t.Fatal("frozen record fixture must contain three 32-byte payload keys")
+	if len(literalKeys) != 128 {
+		t.Fatal("fork record fixture must contain 32-byte XChaCha, 64-byte secondary and 32-byte MAC keys")
 	}
 	codecs := recordTestCodecs(t)
 	const firstBatchEnd = 48 + 256*136
@@ -80,8 +80,8 @@ func TestWriteNormalRecordsRSFullRecordFrozenBytesAndBodyFailures(t *testing.T) 
 		t.Run(mode, func(t *testing.T) {
 			var keys normalWriteKeys
 			copy(keys.payloadXChaCha20[:], literalKeys[:32])
-			copy(keys.payloadSerpent[:], literalKeys[32:64])
-			copy(keys.payloadMAC[:], literalKeys[64:])
+			copy(keys.payloadSerpent[:], literalKeys[32:96])
+			copy(keys.payloadMAC[:], literalKeys[96:])
 			defer keys.close()
 			realContext, cancel := context.WithCancel(context.Background())
 			defer cancel()
